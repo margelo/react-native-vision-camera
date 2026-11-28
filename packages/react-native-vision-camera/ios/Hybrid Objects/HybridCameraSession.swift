@@ -29,6 +29,29 @@ final class HybridCameraSession: HybridCameraSessionSpec {
     super.init()
   }
 
+  deinit {
+    // The JS GC can release this object on its own thread (e.g. Hermes' Hades
+    // background collector). Letting AVCaptureSession deallocate there, with its
+    // outputs still attached, fails an assertion in
+    // -[AVCaptureOutput detachFromFigCaptureSession:] and aborts the app.
+    // Tear it down on the session queue instead; the block's capture keeps the
+    // session alive until then, so it is also released there.
+    let session = self.session
+    Self.queue.async {
+      if session.isRunning {
+        session.stopRunning()
+      }
+      session.beginConfiguration()
+      for output in session.outputs {
+        session.removeOutput(output)
+      }
+      for input in session.inputs {
+        session.removeInput(input)
+      }
+      session.commitConfiguration()
+    }
+  }
+
   var isRunning: Bool {
     return session.isRunning
   }
