@@ -286,14 +286,10 @@ function SkiaCameraImpl({
     [texture],
   )
 
-  const frameOutput = useFrameOutput({
-    pixelFormat: pixelFormat,
-    dropFramesWhileBusy: true,
-    allowDeferredStart: false,
-    enablePhysicalBufferRotation: enablePhysicalBufferRotation,
-    enablePreviewSizedOutputBuffers: enablePreviewSizedOutputBuffers,
-    targetResolution: targetResolution,
-    onFrame: (frame) => {
+  // useFrameOutput re-installs the Frame Processor on the Camera Thread whenever
+  // onFrame changes identity, so keep it stable across unrelated re-renders.
+  const handleFrame = useCallback(
+    (frame: Frame) => {
       'worklet'
       let renderCount = 0
       const render = (onDraw: (state: SkiaOnFrameState) => void) => {
@@ -337,6 +333,23 @@ function SkiaCameraImpl({
         )
       }
     },
+    [
+      onFrame,
+      warnIfRenderSkipped,
+      updatePreviewTexture,
+      lastFrameOrientation,
+      lastFrameIsMirrored,
+    ],
+  )
+
+  const frameOutput = useFrameOutput({
+    pixelFormat: pixelFormat,
+    dropFramesWhileBusy: true,
+    allowDeferredStart: false,
+    enablePhysicalBufferRotation: enablePhysicalBufferRotation,
+    enablePreviewSizedOutputBuffers: enablePreviewSizedOutputBuffers,
+    targetResolution: targetResolution,
+    onFrame: handleFrame,
   })
 
   const isFront =
