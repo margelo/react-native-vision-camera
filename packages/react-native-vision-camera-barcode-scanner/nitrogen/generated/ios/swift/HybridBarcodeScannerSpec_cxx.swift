@@ -207,7 +207,7 @@ open class HybridBarcodeScannerSpec_cxx {
       return bridge.create_Result_std__vector_std__shared_ptr_HybridBarcodeSpec___(__exceptionPtr)
     }
   }
-
+  
   @inline(__always)
   public final func scanCodesInImageAsync(image: bridge.std__shared_ptr_margelo__nitro__image__HybridImageSpec_) -> bridge.Result_std__shared_ptr_Promise_std__vector_std__shared_ptr_HybridBarcodeSpec_____ {
     do {
