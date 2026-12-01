@@ -627,6 +627,61 @@ describe('VisionCamera - Camera View', () => {
     await withTimeout(stopped.promise, 10_000, 'Camera onStopped')
   })
 
+  it('applies getInitialZoom when the native zoom gesture is enabled', async (context) => {
+    if (backDevice.minZoom === backDevice.maxZoom) {
+      return context.skip('getInitialZoom: device exposes no zoom range')
+    }
+    const cameraRef = createRef<CameraRef>()
+    const started = deferred()
+    const stopped = deferred()
+    const onError = fn((error: Error) => {
+      started.reject(error)
+      stopped.reject(error)
+    })
+    // A different zoom than the test above, so a zoom left over from it
+    // cannot satisfy this one.
+    const desiredZoom = Math.min(
+      Math.max(backDevice.minZoom, 2),
+      backDevice.maxZoom,
+    )
+
+    const { rerender } = await render(
+      <Camera
+        ref={cameraRef}
+        device={backDevice}
+        isActive={true}
+        enableNativeZoomGesture={true}
+        getInitialZoom={() => desiredZoom}
+        style={StyleSheet.absoluteFill}
+        onStarted={started.resolve}
+        onStopped={stopped.resolve}
+        onError={onError}
+      />,
+    )
+
+    await withTimeout(started.promise, 15_000, 'Camera onStarted')
+    await waitFor(
+      () => {
+        expect(cameraRef.current?.controller?.zoom).toBeCloseTo(desiredZoom, 2)
+      },
+      { timeout: 10_000 },
+    )
+    expect(onError).not.toHaveBeenCalled()
+
+    await rerender(
+      <Camera
+        ref={cameraRef}
+        device={backDevice}
+        isActive={false}
+        enableNativeZoomGesture={true}
+        style={StyleSheet.absoluteFill}
+        onStopped={stopped.resolve}
+        onError={onError}
+      />,
+    )
+    await withTimeout(stopped.promise, 10_000, 'Camera onStopped')
+  })
+
   it('applies the initial torchMode prop once the Camera has started', async (context) => {
     if (!backDevice.hasTorch) {
       return context.skip('initial torchMode: device has no torch')
