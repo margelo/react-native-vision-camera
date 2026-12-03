@@ -271,6 +271,8 @@ export function useCamera({
   zoom,
   exposure,
   torchMode,
+  getInitialZoom,
+  getInitialExposureBias,
 }: CameraProps): CameraController | undefined {
   // 1. Create session
   const session = useCameraSession({
@@ -313,8 +315,10 @@ export function useCamera({
   const controller = useCameraController(session, device, outputs, {
     mirrorMode: mirrorMode,
     onConfigured: onConfigured,
-    getInitialExposureBias: () => getAnimatableNumberInitialValue(exposure),
-    getInitialZoom: () => getAnimatableNumberInitialValue(zoom),
+    getInitialExposureBias: () =>
+      getAnimatableNumberInitialValue(exposure) ?? getInitialExposureBias?.(),
+    getInitialZoom: () =>
+      getAnimatableNumberInitialValue(zoom) ?? getInitialZoom?.(),
     constraints: constraints,
     onSessionConfigSelected: onSessionConfigSelected,
     allowBackgroundAudioPlayback: allowBackgroundAudioPlayback,
