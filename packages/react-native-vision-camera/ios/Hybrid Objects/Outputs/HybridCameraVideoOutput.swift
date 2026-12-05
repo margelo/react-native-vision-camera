@@ -12,17 +12,22 @@ final class HybridCameraVideoOutput: HybridCameraVideoOutputSpec, NativeCameraOu
   private let queue = DispatchQueue(label: "com.margelo.camera.video")
   private let options: VideoOutputOptions
   private let fileType: RecorderFileType
+  private var requestedOrientation: CameraOrientation = .up
   let mediaType: MediaType = .video
   let output: AVCaptureMovieFileOutput
   var requiresAudioInput: Bool {
     return options.enableAudio == true
   }
   let requiresDepthFormat: Bool = false
-  var outputOrientation: CameraOrientation = .up {
-    didSet {
+  var outputOrientation: CameraOrientation {
+    get {
+      return output.connection(with: .video)?.orientation ?? requestedOrientation
+    }
+    set {
+      requestedOrientation = newValue
       guard let connection = output.connection(with: .video) else { return }
       // TODO: Should we apply that within the CameraSession's DispatchQueue? Batch it?
-      try? connection.setOrientation(outputOrientation)
+      try? connection.setOrientation(newValue)
     }
   }
   var currentResolution: Size? {
@@ -62,7 +67,7 @@ final class HybridCameraVideoOutput: HybridCameraVideoOutputSpec, NativeCameraOu
     guard let connection = output.connection(with: .video) else {
       return
     }
-    try? connection.setOrientation(outputOrientation)
+    try? connection.setOrientation(requestedOrientation)
     try? connection.setMirrorMode(config.mirrorMode)
 
     if let targetBitRate = options.targetBitRate {
