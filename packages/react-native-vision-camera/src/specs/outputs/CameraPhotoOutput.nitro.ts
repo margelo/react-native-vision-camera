@@ -306,7 +306,8 @@ export interface CameraPhotoOutput extends CameraOutput {
    * Returns false while the output is disconnected.
    *
    * On iOS, this includes Bayer RAW and Apple ProRAW for the current
-   * configuration. On Android, CameraX reports the connected camera's
+   * configuration. Changing the session preset can change Bayer RAW
+   * availability. On Android, CameraX reports the connected camera's
    * supported output formats. Other use cases can limit which formats
    * can be configured together.
    */

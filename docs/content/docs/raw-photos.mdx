@@ -33,7 +33,9 @@ const photoOutput = VisionCamera.createPhotoOutput({
 </Tab>
 </Tabs>
 
-To decide whether to offer RAW capture, read [`photoOutput.supportsRawCapture`](/api/react-native-vision-camera/hybrid-objects/CameraPhotoOutput#supportsrawcapture) in `onConfigured` or after `await session.configure(...)`. You can check this on a JPEG output before switching to `'dng'`. Read it again when the camera or session configuration changes. On Android, CameraX reports the camera's RAW capability. The combination of outputs must also support RAW.
+To decide whether to offer RAW capture, read [`photoOutput.supportsRawCapture`](/api/react-native-vision-camera/hybrid-objects/CameraPhotoOutput#supportsrawcapture) in `onConfigured` or after `await session.configure(...)`. You can check this on a JPEG output before switching to `'dng'`.
+
+On iOS, the result describes the current session. A camera that reports `false` can still support Bayer RAW with a different session preset. Read the property again after reconfiguration. On Android, CameraX reports the bound camera's RAW capability. The combination of outputs must also support RAW.
 
 #### Use a Preview Image
 

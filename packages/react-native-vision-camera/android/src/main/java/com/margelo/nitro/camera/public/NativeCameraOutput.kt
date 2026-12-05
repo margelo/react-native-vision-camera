@@ -1,7 +1,9 @@
 package com.margelo.nitro.camera.public
 
 import android.util.Range
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.UseCase
+import androidx.camera.lifecycle.ProcessCameraProvider
 import com.margelo.nitro.camera.MirrorMode
 import com.margelo.nitro.camera.TargetDynamicRange
 import com.margelo.nitro.camera.TargetStabilizationMode
@@ -24,19 +26,35 @@ interface NativeCameraOutput {
    * but not yet attached to the Camera.
    *
    * The output captures its own typed reference (e.g. [androidx.camera.core.ImageCapture],
-   * [androidx.camera.core.Preview]) inside the [onAttached] closure at creation time,
+   * [androidx.camera.core.Preview]) inside its attachment callback at creation time,
    * so no downcasting is ever needed.
    *
-   * After the [UseCase] has been bound to the Camera via
-   * `bindToLifecycle(...)`, call [notifyAttached] to let the
-   * output know it can start using the live [UseCase].
+   * After `bindToLifecycle(...)`, call [notifyAttached] with the provider and
+   * the bound camera's [CameraInfo] so the output can query its capabilities.
    */
-  class PreparedUseCase(
+  class PreparedUseCase private constructor(
     val useCase: UseCase,
-    private val onAttached: () -> Unit,
+    private val onAttachedToCamera: (getBoundCameraInfo: () -> CameraInfo?) -> Unit,
   ) {
-    /** Notify the output that this [UseCase] has been attached to the Camera. */
-    fun notifyAttached() = onAttached()
+    constructor(useCase: UseCase, onAttached: () -> Unit) : this(useCase, { _ -> onAttached() })
+
+    /** Notify an output that does not need camera information. */
+    fun notifyAttached() = onAttachedToCamera { null }
+
+    fun notifyAttached(
+      provider: ProcessCameraProvider,
+      cameraInfo: CameraInfo,
+    ) = onAttachedToCamera {
+      // Another session can unbind this use case, including via unbindAll().
+      if (provider.isBound(useCase)) cameraInfo else null
+    }
+
+    internal companion object {
+      fun withCameraInfo(
+        useCase: UseCase,
+        onAttached: (getBoundCameraInfo: () -> CameraInfo?) -> Unit,
+      ): PreparedUseCase = PreparedUseCase(useCase, onAttached)
+    }
   }
 
   /**

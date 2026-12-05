@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.util.Log
 import androidx.annotation.UiThread
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.ConcurrentCamera
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -89,7 +90,7 @@ class HybridCameraSession(
 
           val camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraInfo.cameraSelector, config.sessionConfig)
           // Notify outputs that their use-cases are now attached to the Camera
-          config.preparedUseCases.forEach { it.notifyAttached() }
+          config.preparedUseCases.forEach { it.notifyAttached(cameraProvider, camera.cameraInfo) }
           activeSession = ActiveCameraSessionSingle(camera, this)
           applyInitialConfig(camera, connection.initialZoom, connection.initialExposureBias)
           val controller = HybridCameraController(camera)
@@ -100,7 +101,7 @@ class HybridCameraSession(
           // TODO: In Multi-Cam we cannot use the CameraX `SessionConfig` API, so we cannot use `ConstraintsResolver`!
           //       This effectively means that no special features (FPS, HDR, Stabilization, ...) are supported in multi-cam... :(
           //       Implement this once CameraX supports it - feature request: https://issuetracker.google.com/issues/470629644
-          val allPreparedUseCases = mutableListOf<NativeCameraOutput.PreparedUseCase>()
+          val preparedUseCasesByCamera = mutableListOf<Pair<CameraInfo, List<NativeCameraOutput.PreparedUseCase>>>()
           val configs =
             connections.map { connection ->
               val cameraInfo = connection.getCameraInfo(cameraProvider)
@@ -111,7 +112,7 @@ class HybridCameraSession(
                 }
               val outputConfig = emptyList<Constraint>().toConfig()
               val preparedUseCases = outputs.map { it.createUseCase(it.mirrorMode, outputConfig) }
-              allPreparedUseCases.addAll(preparedUseCases)
+              preparedUseCasesByCamera.add(cameraInfo to preparedUseCases)
               val useCaseGroup = UseCaseGroup.Builder()
               preparedUseCases.forEach { useCaseGroup.addUseCase(it.useCase) }
               ConcurrentCamera.SingleCameraConfig(
@@ -123,7 +124,9 @@ class HybridCameraSession(
           Log.i(TAG, "Binding configs: ${configs.joinToString { it.useCaseGroup.useCases.joinToString { it.name } }}")
           val concurrentCamera = cameraProvider.bindToLifecycle(configs)
           // Notify all outputs that their use-cases are now attached to the Camera
-          allPreparedUseCases.forEach { it.notifyAttached() }
+          for ((cameraInfo, preparedUseCases) in preparedUseCasesByCamera) {
+            preparedUseCases.forEach { it.notifyAttached(cameraProvider, cameraInfo) }
+          }
           activeSession = ActiveCameraSessionMulti(concurrentCamera, this)
           concurrentCamera.cameras.forEachIndexed { i, camera ->
             val connection = connections[i]
