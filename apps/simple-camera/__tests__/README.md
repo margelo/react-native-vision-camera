@@ -140,12 +140,12 @@ The exception is when elapsed wall-clock time is part of the behavior under test
 
 ### 8. Platform guards
 
-Pure iOS-only features (`CameraObjectOutput`, `continuity camera`, `getSupportedVideoCodecs`, etc.) or Android-only features (`CameraExtension`, etc.) should start with a `return context.skip('...: iOS only')` / `return context.skip('...: Android only')` platform guard. Do not branch on `Platform.OS` to mask behavioral differences that should be identical across platforms — flag those as bugs.
+Pure iOS-only features (`continuity camera`, `getSupportedVideoCodecs`, etc.) or Android-only features (`CameraExtension`, etc.) should start with a `return context.skip('...: iOS only')` / `return context.skip('...: Android only')` platform guard. Do not branch on `Platform.OS` to mask behavioral differences that should be identical across platforms - flag those as bugs.
 If a behavior should be supported on both platforms, write one shared test. If that makes CI red on one platform, keep the failure visible until the platform discrepancy is fixed.
 Harness tests should cover the broadest behavior the public API promises. A bug report coming from one native stack (for example an AVFoundation assertion or a CameraX exception) is not a reason to make the regression test platform-specific if the user-facing behavior should work everywhere. Do not add platform guards just to make a test narrower, faster, or closer to the original report. There is no upside: it only hides regressions on the other platform. When in doubt, run the shared behavior on all Harness platforms and let CI show any real platform discrepancy.
 Do not guard features that expose runtime availability checks behind such flags - e.g. `setFocusLocked(...)` can be probed with `device.supportsManualFocus` - even if this natively is always `false` on Android, this allows us to automatically run the test in the future once we add focus locking support to Android too.
 Also do not guard features that are technically possible to implement on the other platform, but not yet implemented due to a TODO behind such feature flags. `setFocusLocked` would be such a case. In these situations, it's expected to have the test red on the missing platform until it's implemented - kinda like a task list for the maintainers.
-Platform guards only apply to statically for sure known platform-specific behaviour, like the `CameraObjectOutput` on iOS or `CameraExtension` on Android.
+Platform guards only apply to known platform-specific behaviour, like Continuity Camera on iOS or `CameraExtension` on Android.
 
 ### 9. Keep assertions compact and diagnostic
 

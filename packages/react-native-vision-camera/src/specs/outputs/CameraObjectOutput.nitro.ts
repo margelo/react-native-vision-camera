@@ -11,12 +11,11 @@ import type { CameraOutput } from './CameraOutput.nitro'
  * Options for the {@linkcode CameraObjectOutput}.
  * @see {@linkcode ObjectOutputOptions}
  * @see {@linkcode useObjectOutput | useObjectOutput(...)}
- * @platform iOS
  */
 export interface ObjectOutputOptions {
   /**
    * The array of {@linkcode ScannedObjectType}s to
-   * detect.
+   * detect. On Android, only `face` is supported, depending on the camera.
    */
   enabledObjectTypes: ScannedObjectType[]
 }
@@ -25,16 +24,17 @@ export interface ObjectOutputOptions {
  * The {@linkcode CameraObjectOutput} allows scanning various
  * objects ({@linkcode ScannedObject}), faces ({@linkcode ScannedFace}),
  * or machine-readable codes ({@linkcode ScannedCode}) in the Camera, using
- * a platform-native detection algorithm.
+ * a platform-native detection algorithm. On Android it reads face metadata
+ * from a single-camera session with another output, such as a preview.
+ * Its `currentResolution` is undefined because it has no pixel stream.
  *
  * @see {@linkcode ObjectOutputOptions}
  * @see {@linkcode useObjectOutput | useObjectOutput(...)}
- * @platform iOS
  * @example
  * Creating a `CameraObjectOutput` via the Hooks API:
  * ```ts
  * const objectOutput = useObjectOutput({
- *   types: ['qr-code'],
+ *   types: ['face'],
  *   onObjectsScanned(objects) {
  *     console.log(`Scanned ${objects.length} objects!`)
  *   }
@@ -45,7 +45,7 @@ export interface ObjectOutputOptions {
  * Creating a `CameraObjectOutput` via the Imperative API:
  * ```ts
  * const objectOutput = VisionCamera.createObjectOutput({
- *   enabledObjectTypes: ['qr-code'],
+ *   enabledObjectTypes: ['face'],
  * })
  * ```
  */

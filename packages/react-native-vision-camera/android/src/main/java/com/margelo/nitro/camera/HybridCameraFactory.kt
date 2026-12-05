@@ -20,6 +20,7 @@ import com.margelo.nitro.camera.hybrids.gestures.HybridZoomGestureController
 import com.margelo.nitro.camera.hybrids.metering.HybridMeteringPoint
 import com.margelo.nitro.camera.hybrids.orientation.HybridDeviceOrientationManager
 import com.margelo.nitro.camera.hybrids.orientation.HybridInterfaceOrientationManager
+import com.margelo.nitro.camera.hybrids.outputs.HybridCameraObjectOutput
 import com.margelo.nitro.camera.hybrids.outputs.HybridDepthFrameOutput
 import com.margelo.nitro.camera.hybrids.outputs.HybridFrameOutput
 import com.margelo.nitro.camera.hybrids.outputs.HybridPhotoOutput
@@ -74,6 +75,9 @@ class VisionCamera : HybridCameraFactorySpec() {
     requiresMultiCam: Boolean?,
   ): Promise<HybridCameraSessionConfigSpec> {
     return Promise.async {
+      if (requiresMultiCam == true) {
+        ConstraintResolver.validateMultiCamOutputs(outputConfigurations)
+      }
       val device =
         device as? NativeCameraDevice
           ?: throw Error("The given `device` was not of type `NativeCameraDevice`!")
@@ -110,7 +114,7 @@ class VisionCamera : HybridCameraFactorySpec() {
   }
 
   override fun createObjectOutput(options: ObjectOutputOptions): HybridCameraObjectOutputSpec {
-    throw Error("CameraObjectOutput is not available on Android!")
+    return HybridCameraObjectOutput(options)
   }
 
   override fun createOutputSynchronizer(outputs: Array<HybridCameraOutputSpec>): HybridCameraOutputSynchronizerSpec {

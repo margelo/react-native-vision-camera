@@ -148,7 +148,6 @@ export interface PreviewViewMethods extends HybridViewMethods {
    * in the given {@linkcode scannedObject} are converted into
    * view coordinates.
    * @param scannedObject The scanned object in its original coordinates.
-   * @platform iOS
    */
   convertScannedObjectCoordinatesToViewCoordinates(
     scannedObject: ScannedObject,

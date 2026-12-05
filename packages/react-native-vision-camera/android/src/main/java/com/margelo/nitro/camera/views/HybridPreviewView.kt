@@ -22,6 +22,7 @@ import com.margelo.nitro.camera.extensions.convertPoint
 import com.margelo.nitro.camera.extensions.converters.toImplementationMode
 import com.margelo.nitro.camera.extensions.converters.toScaleType
 import com.margelo.nitro.camera.extensions.installHierarchyFitter
+import com.margelo.nitro.camera.hybrids.instances.HybridScannedFace
 import com.margelo.nitro.camera.hybrids.metering.HybridMeteringPoint
 import com.margelo.nitro.camera.public.NativeGestureController
 import com.margelo.nitro.camera.public.NativePreviewOutput
@@ -86,6 +87,8 @@ class HybridPreviewView(
     }
   private var isPreviewing: Boolean = false
   private val meteringPointFactory: MeteringPointFactory
+
+  @Volatile
   private var cameraSpaceToViewPixelsMatrix: Matrix? = null
   private val pixelRatio: Float
 
@@ -161,7 +164,9 @@ class HybridPreviewView(
   }
 
   override fun convertScannedObjectCoordinatesToViewCoordinates(scannedObject: HybridScannedObjectSpec): HybridScannedObjectSpec {
-    throw Error("Transforming Scanned Objects into View Coordinates is not supported on Android!")
+    val face = scannedObject as? HybridScannedFace ?: throw Error("Expected a face from the Android Object Output!")
+    val matrix = cameraSpaceToViewPixelsMatrix ?: throw Error("Cannot convert scanned face to view coordinates - PreviewView isn't ready yet!")
+    return face.toViewCoordinates(matrix, pixelRatio)
   }
 
   @UiThread
@@ -200,10 +205,7 @@ class HybridPreviewView(
   // we cannot access it directly from `convertCameraPointToViewPoint` each time
   // since it's accessible from the UI-Thread only.
   private fun updateCameraSpaceToViewPixelsMatrix() {
-    val matrix =
-      previewView.sensorToViewTransform
-        ?: return
-    this.cameraSpaceToViewPixelsMatrix = matrix
+    cameraSpaceToViewPixelsMatrix = previewView.sensorToViewTransform
   }
 
   override fun onTouch(

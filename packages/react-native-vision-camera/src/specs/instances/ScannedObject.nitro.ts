@@ -8,7 +8,7 @@ import type { PreviewView } from '../views/PreviewView.nitro'
  * camera-space coordinates (`0.0` ... `1.0`).
  *
  * Convert to view-space using
- * {@linkcode PreviewView.convertCameraPointToViewPoint | PreviewView.convertCameraPointToViewPoint(...)}.
+ * {@linkcode PreviewView.convertScannedObjectCoordinatesToViewCoordinates}.
  */
 export interface BoundingBox {
   /**
@@ -66,7 +66,6 @@ export type ScannedObjectType =
  * Represents any kind of scanned object.
  * @see {@linkcode ScannedCode}
  * @see {@linkcode ScannedFace}
- * @platform iOS
  */
 export interface ScannedObject
   extends HybridObject<{ ios: 'swift'; android: 'kotlin' }> {
@@ -105,12 +104,12 @@ export interface ScannedCode extends ScannedObject {
 
 /**
  * Represents a Face.
- * @platform iOS
  */
 export interface ScannedFace extends ScannedObject {
   /**
    * The ID of this {@linkcode ScannedFace} used to
-   * identify multiple faces in the same scene.
+   * identify multiple faces in the same scene. On Android, this is `-1`
+   * when the camera does not provide tracking IDs.
    */
   readonly faceID: number
   /**

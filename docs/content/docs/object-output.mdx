@@ -1,7 +1,7 @@
 ---
 title: The Object Output
 description: Scanning Objects using the Object Output
-platforms: [iOS]
+platforms: [iOS, Android]
 ---
 
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs'
@@ -17,7 +17,7 @@ function App() {
   const device = useCameraDevice('back')
   // [!code ++:6]
   const objectOutput = useObjectOutput({
-    types: ['qr'],
+    types: ['face'],
     onObjectsScanned(objects) {
       console.log(`Scanned ${objects.length} objects!`)
     }
@@ -39,9 +39,10 @@ function App() {
 ```tsx
 function App() {
   const device = useCameraDevice('back')
+  const photoOutput = usePhotoOutput()
   // [!code ++:6]
   const objectOutput = useObjectOutput({
-    types: ['qr'],
+    types: ['face'],
     onObjectsScanned(objects) {
       console.log(`Scanned ${objects.length} objects!`)
     }
@@ -51,7 +52,7 @@ function App() {
     isActive: true,
     device: device,
     // [!code ++]
-    outputs: [objectOutput],
+    outputs: [photoOutput, objectOutput],
   })
 }
 ```
@@ -59,9 +60,15 @@ function App() {
 <Tab value="CameraSession (imperative)">
 ```tsx
 const session = await VisionCamera.createCameraSession(false)
+const photoOutput = VisionCamera.createPhotoOutput({
+  targetResolution: CommonResolutions.HD_4_3,
+  containerFormat: 'jpeg',
+  quality: 0.9,
+  qualityPrioritization: 'balanced',
+})
 // [!code ++:6]
 const objectOutput = VisionCamera.createObjectOutput({
-  enabledObjectTypes: ['qr']
+  enabledObjectTypes: ['face']
 })
 objectOutput.setOnObjectsScannedCallback((objects) => {
   console.log(`Scanned ${objects.length} objects!`)
@@ -71,6 +78,7 @@ await session.configure([
   {
     input: 'back',
     outputs: [
+      { output: photoOutput, mirrorMode: 'auto' },
       // [!code ++]
       { output: objectOutput, mirrorMode: 'auto' }
     ],
@@ -84,10 +92,9 @@ await session.start()
 
 See [`ObjectOutputOptions`](/api/react-native-vision-camera/interfaces/ObjectOutputOptions) for a full list of configuration options for the Object Output.
 
-> [!WARNING]
-> The [`CameraObjectOutput`](/api/react-native-vision-camera/hybrid-objects/CameraObjectOutput) is iOS only, since Android does not have a native object output.
->
-> Use ["The Barcode Scanner"](barcode-scanner) (which uses MLKit) on Android instead.
+On Android, request `types: ['face']` to read Camera2 face metadata. Use a single-camera session with another output, such as the preview that `<Camera>` includes. Face detection uses that session without adding an image stream. Cameras that lack face detection emit no callbacks. Other object types are ignored. Use [the Barcode Scanner](barcode-scanner) to scan codes on Android.
+
+Android cameras with full face detection supply tracking IDs. With simple face detection, `faceID` is `-1`. Android faces have no roll or yaw angle. Use `convertScannedObjectCoordinatesToViewCoordinates(face)` to draw bounds over a rotated or mirrored preview.
 
 ### ScannedObject subclasses
 
@@ -97,7 +104,7 @@ There are multiple subclasses of [`ScannedObject`](/api/react-native-vision-came
 
 ```tsx
 const objectOutput = useObjectOutput({
-  types: ['qr'],
+  types: ['qr', 'face'],
   onObjectsScanned(objects) {
     for (const object of objects) {
       // [!code ++:7]

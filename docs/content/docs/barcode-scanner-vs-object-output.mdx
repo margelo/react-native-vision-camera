@@ -1,6 +1,6 @@
 ---
 title: Barcode Scanner vs Object Output
-description: Understanding the differences between the Barcode Scanner (cross-platform, MLKit) and the Object Output (iOS only, native)
+description: Understanding the differences between the Barcode Scanner (cross-platform, MLKit) and the native Object Output
 ---
 
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs'
@@ -11,7 +11,7 @@ While they are similar, there are a few subtle differences between the two.
 ### Implementation detail
 
 [The Object Output](object-output) is a native Camera feature built into iOS via [`AVCaptureMetadataOutput`](https://developer.apple.com/documentation/avfoundation/avcapturemetadataoutput), which has very little overhead and is used throughout the OS - even in the stock Camera app.
-Since Android does not have a native Object Output, [the Object Output](object-output) is **iOS only**.
+On Android, the Object Output supports face detection only.
 
 [The Barcode Scanner](barcode-scanner) on the other hand is a custom Frame Processing pipeline using [MLKit](https://developers.google.com/ml-kit), which is a third-party dependency and contains the ~2.4MB ML Model - see [MLKit: Barcode scanning](https://developers.google.com/ml-kit/vision/barcode-scanning) for more information.
 It works on both iOS and Android.

@@ -19,11 +19,18 @@ import com.margelo.nitro.camera.TargetStabilizationMode
 import com.margelo.nitro.camera.VideoDynamicRangeConstraint
 import com.margelo.nitro.camera.VideoStabilizationModeConstraint
 import com.margelo.nitro.camera.extensions.converters.toDynamicRange
+import com.margelo.nitro.camera.hybrids.outputs.HybridCameraObjectOutput
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import kotlin.math.abs
 
 object ConstraintResolver {
   private const val TAG = "ConstraintResolver"
+
+  fun validateMultiCamOutputs(outputs: Array<CameraOutputConfiguration>) {
+    require(outputs.none { it.output is HybridCameraObjectOutput }) {
+      "CameraObjectOutput requires a single camera session on Android."
+    }
+  }
 
   /**
    * Resolves the given [constraints] into a [CameraSessionConfig] that [cameraInfo] supports.
@@ -46,6 +53,7 @@ object ConstraintResolver {
     cameraInfo: CameraInfo,
     outputConfigurations: Array<CameraOutputConfiguration>,
     constraints: Array<Constraint>,
+    isMetadataDeliveryEnabled: (() -> Boolean)? = null,
   ): CameraSessionConfig {
     // Separate FPS from other constraints — FPS is resolved after features.
     val fpsConstraint = constraints.firstNotNullOfOrNull { it.asType<FPSConstraint>() }
@@ -55,21 +63,28 @@ object ConstraintResolver {
         .filter { it.isSupportedIndividually(cameraInfo) }
         .toMutableList()
 
+    val (objectConfigurations, streamConfigurations) = outputConfigurations.partition { it.output is HybridCameraObjectOutput }
+    val objectOutputs = objectConfigurations.map { it.output as HybridCameraObjectOutput }
+    require(objectOutputs.isEmpty() || streamConfigurations.isNotEmpty()) {
+      "CameraObjectOutput needs another output, such as a preview, to receive capture results on Android."
+    }
+
     // Pass 1: Resolve features (stab, HDR, etc.) via isSessionConfigSupported.
     // SessionConfig is built WITHOUT FPS — FPS ranges depend on the resolved features.
     while (true) {
       val config = activeConstraints.toConfig()
       val preparedUseCases =
-        outputConfigurations.map { outputConfiguration ->
+        streamConfigurations.map { outputConfiguration ->
           val output =
             outputConfiguration.output as? NativeCameraOutput
               ?: throw Error("The given `output` (${outputConfiguration.output}) is not of type `NativeCameraOutput`!")
           return@map output.createUseCase(outputConfiguration.mirrorMode, config)
         }
-      val sessionConfig =
-        SessionConfig
-          .Builder(preparedUseCases.map { it.useCase })
-          .build()
+      val builder = SessionConfig.Builder(preparedUseCases.map { it.useCase })
+      if (objectOutputs.isNotEmpty()) {
+        HybridCameraObjectOutput.configure(builder, objectOutputs, cameraInfo, isMetadataDeliveryEnabled)
+      }
+      val sessionConfig = builder.build()
 
       if (cameraInfo.isSessionConfigSupported(sessionConfig) || activeConstraints.isEmpty()) {
         // Pass 2: Resolve FPS against the validated use-case combination.
@@ -77,10 +92,7 @@ object ConstraintResolver {
         val finalConfig = config.copy(fpsRange = resolvedFPSRange)
         val finalSessionConfig =
           if (resolvedFPSRange != null) {
-            SessionConfig
-              .Builder(preparedUseCases.map { it.useCase })
-              .apply { setFrameRateRange(resolvedFPSRange) }
-              .build()
+            builder.setFrameRateRange(resolvedFPSRange).build()
           } else {
             sessionConfig
           }
