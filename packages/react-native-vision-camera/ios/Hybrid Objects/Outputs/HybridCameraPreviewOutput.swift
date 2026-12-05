@@ -12,6 +12,7 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
   let mediaType: MediaType = .video
   let previewLayer: AVCaptureVideoPreviewLayer
   private let orientationManager = HybridInterfaceOrientationManager()
+  private var isPaused = false
   var outputOrientation: CameraOrientation {
     get {
       return previewLayer.connection?.orientation ?? .up
@@ -62,10 +63,26 @@ final class HybridCameraPreviewOutput: HybridCameraPreviewOutputSpec, NativePrev
     orientationManager.stopOrientationUpdates()
   }
 
+  func pause() -> Promise<Void> {
+    return setPaused(true)
+  }
+
+  func resume() -> Promise<Void> {
+    return setPaused(false)
+  }
+
+  private func setPaused(_ isPaused: Bool) -> Promise<Void> {
+    return Promise.parallel(HybridCameraSession.queue) {
+      self.isPaused = isPaused
+      self.previewLayer.connection?.isEnabled = !isPaused
+    }
+  }
+
   func configure(config: OutputConfiguration) {
     guard let connection = previewLayer.connection else {
       return
     }
+    connection.isEnabled = !isPaused
     try? connection.setMirrorMode(config.mirrorMode)
     if let interfaceOrientation = orientationManager.currentOrientation {
       try? connection.setOrientation(interfaceOrientation)

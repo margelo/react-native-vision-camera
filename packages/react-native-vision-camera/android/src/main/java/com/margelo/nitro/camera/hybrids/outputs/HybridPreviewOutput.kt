@@ -12,6 +12,9 @@ import com.margelo.nitro.camera.extensions.converters.toMirrorMode
 import com.margelo.nitro.camera.extensions.converters.toSize
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import com.margelo.nitro.camera.public.NativePreviewOutput
+import com.margelo.nitro.core.Promise
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 class HybridPreviewOutput :
   HybridCameraPreviewOutputSpec(),
@@ -32,12 +35,28 @@ class HybridPreviewOutput :
   override val currentResolution: Size?
     get() = preview?.resolutionInfo?.resolution?.toSize()
 
+  private val uiScope = CoroutineScope(Dispatchers.Main.immediate)
+  private var isPaused = false
   private var preview: Preview? = null
   private var surfaceProvider: Preview.SurfaceProvider? = null
 
+  override fun pause(): Promise<Unit> = setPaused(true)
+
+  override fun resume(): Promise<Unit> = setPaused(false)
+
+  private fun setPaused(paused: Boolean): Promise<Unit> =
+    Promise.async(uiScope) {
+      if (isPaused != paused) {
+        isPaused = paused
+        preview?.setSurfaceProvider(if (paused) null else surfaceProvider)
+      }
+    }
+
   override fun setSurfaceProvider(surfaceProvider: Preview.SurfaceProvider) {
     this.surfaceProvider = surfaceProvider
-    preview?.surfaceProvider = surfaceProvider
+    if (!isPaused) {
+      preview?.setSurfaceProvider(surfaceProvider)
+    }
   }
 
   override fun removeSurfaceProvider(surfaceProvider: Preview.SurfaceProvider) {
@@ -76,7 +95,9 @@ class HybridPreviewOutput :
 
     return NativeCameraOutput.PreparedUseCase(preview) {
       this.preview = preview
-      this.preview?.surfaceProvider = surfaceProvider
+      if (!isPaused) {
+        preview.setSurfaceProvider(surfaceProvider)
+      }
     }
   }
 }

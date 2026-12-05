@@ -13,7 +13,8 @@ public protocol HybridCameraPreviewOutputSpec_protocol: HybridObject, HybridCame
   
 
   // Methods
-  
+  func pause() throws -> Promise<Void>
+  func resume() throws -> Promise<Void>
 }
 
 public extension HybridCameraPreviewOutputSpec_protocol {
