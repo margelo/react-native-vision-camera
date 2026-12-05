@@ -13,8 +13,8 @@ export interface UseObjectOutputProps {
    */
   types: ScannedObjectType[]
   /**
-   * A callback that will be called every time the {@linkcode CameraObjectOutput}
-   * has scanned one or more objects.
+   * Receives the detected objects. On Android, a capture result with no
+   * visible faces produces an empty array.
    *
    * @see {@linkcode ScannedObject}
    */
@@ -49,6 +49,7 @@ export function useObjectOutput({
   // 2. Update onObjectsScanned() callback if it changed
   useEffect(() => {
     objectOutput.setOnObjectsScannedCallback(onObjectsScanned)
+    return () => objectOutput.setOnObjectsScannedCallback(undefined)
   }, [objectOutput, onObjectsScanned])
 
   // 3. Return :)

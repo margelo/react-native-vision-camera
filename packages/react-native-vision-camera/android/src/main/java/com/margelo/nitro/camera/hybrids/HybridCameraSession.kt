@@ -29,6 +29,7 @@ import com.margelo.nitro.camera.utils.DirectByteBufferPool
 import com.margelo.nitro.core.Promise
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Suppress("unused")
 class HybridCameraSession(
@@ -44,6 +45,7 @@ class HybridCameraSession(
     get() = activeSession?.isRunning ?: false
 
   private var activeSession: ActiveCameraSession? = null
+  private var metadataDeliveryEnabled = AtomicBoolean(false)
   private var onStartedListeners = arrayListOf<() -> Unit>()
   private var onStoppedListeners = arrayListOf<() -> Unit>()
   private var onErrorListeners = arrayListOf<(Throwable) -> Unit>()
@@ -63,6 +65,7 @@ class HybridCameraSession(
       //       I think SessionConfig can be rebound directly for faster switches?
 
       // 1. Unbind all inputs/outputs
+      metadataDeliveryEnabled.set(false)
       cameraProvider.unbindAll()
       activeSession?.close()
       activeSession = null
@@ -78,7 +81,8 @@ class HybridCameraSession(
           val connection = connections.single()
           val cameraInfo = connection.getCameraInfo(cameraProvider)
           val outputConfigurations = connection.outputs
-          val config = ConstraintResolver.resolveConstraints(cameraInfo, outputConfigurations, connection.constraints)
+          val deliveryEnabled = AtomicBoolean(false)
+          val config = ConstraintResolver.resolveConstraints(cameraInfo, outputConfigurations, connection.constraints, deliveryEnabled::get)
           Log.i(TAG, "Binding use-cases: ${config.sessionConfig.useCases}")
 
           if (connection.onSessionConfigSelected != null) {
@@ -88,6 +92,8 @@ class HybridCameraSession(
           }
 
           val camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraInfo.cameraSelector, config.sessionConfig)
+          metadataDeliveryEnabled = deliveryEnabled
+          deliveryEnabled.set(true)
           // Notify outputs that their use-cases are now attached to the Camera
           config.preparedUseCases.forEach { it.notifyAttached() }
           activeSession = ActiveCameraSessionSingle(camera, this)
@@ -103,6 +109,7 @@ class HybridCameraSession(
           val allPreparedUseCases = mutableListOf<NativeCameraOutput.PreparedUseCase>()
           val configs =
             connections.map { connection ->
+              ConstraintResolver.validateMultiCamOutputs(connection.outputs)
               val cameraInfo = connection.getCameraInfo(cameraProvider)
               val outputs =
                 connection.outputs.map {
@@ -151,6 +158,7 @@ class HybridCameraSession(
     super.dispose()
     Log.i(TAG, "Destroying CameraSession...")
     Promise.async(uiScope) {
+      metadataDeliveryEnabled.set(false)
       lifecycleOwner.destroy()
       activeSession?.close()
       cameraProvider.unbindAll()

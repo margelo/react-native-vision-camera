@@ -54,7 +54,7 @@ The Camera view itself stays inside your app, which means you can draw your own 
 For barcode scanning in VisionCamera, there are two main options:
 
 - [The Barcode Scanner](barcode-scanner) uses [MLKit](https://developers.google.com/ml-kit/vision/barcode-scanning) through [react-native-vision-camera-barcode-scanner](/api/react-native-vision-camera-barcode-scanner), and works on both iOS and Android.
-- [The Object Output](object-output) uses iOS' native [`AVCaptureMetadataOutput`](https://developer.apple.com/documentation/avfoundation/avcapturemetadataoutput), which is lightweight and platform-native, but iOS only.
+- [The Object Output](object-output) scans codes on iOS using the native [`AVCaptureMetadataOutput`](https://developer.apple.com/documentation/avfoundation/avcapturemetadataoutput).
 
 The Barcode Scanner is the simplest cross-platform VisionCamera setup.
 On iOS, it adds the third-party `GoogleMLKit/BarcodeScanning` dependency and its ML model to your binary, which is device-only, so it does not ship iOS Simulator binaries.

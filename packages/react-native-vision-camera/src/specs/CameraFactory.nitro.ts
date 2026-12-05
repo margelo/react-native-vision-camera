@@ -187,7 +187,6 @@ export interface CameraFactory
   /**
    * Create a new {@linkcode CameraObjectOutput}
    * with the given {@linkcode ObjectOutputOptions}.
-   * @platform iOS
    */
   createObjectOutput(options: ObjectOutputOptions): CameraObjectOutput
   /**

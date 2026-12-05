@@ -79,6 +79,50 @@ describe('VisionCamera - Multi-Output', () => {
     }
   })
 
+  it('captures photos with face metadata attached and after removing it', async () => {
+    const session = await VisionCamera.createCameraSession(false)
+    const faces = VisionCamera.createObjectOutput({
+      enabledObjectTypes: ['face'],
+    })
+    let receivedMetadata = false
+    faces.setOnObjectsScannedCallback(() => {
+      receivedMetadata = true
+    })
+    const photoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    const photoConnection = { output: photoOutput, mirrorMode: 'auto' } as const
+    try {
+      await session.configure([
+        {
+          input: backDevice,
+          outputs: [photoConnection, { output: faces, mirrorMode: 'auto' }],
+          constraints: [],
+        },
+      ])
+      await session.start()
+      const withFaces = await photoOutput.capturePhoto({}, {})
+      const firstWidth = withFaces.width
+      withFaces.dispose()
+      expect(firstWidth).toBeGreaterThan(0)
+
+      await session.configure([
+        { input: backDevice, outputs: [photoConnection], constraints: [] },
+      ])
+      const withoutFaces = await photoOutput.capturePhoto({}, {})
+      const secondWidth = withoutFaces.width
+      withoutFaces.dispose()
+      expect(secondWidth).toBeGreaterThan(0)
+      if (receivedMetadata) expect(backDevice.supportsOutput(faces)).toBe(true)
+    } finally {
+      faces.setOnObjectsScannedCallback(undefined)
+      await session.stop()
+    }
+  })
+
   it('reuses removed preview, photo, and video outputs in a new session', async () => {
     const firstSession = await VisionCamera.createCameraSession(false)
     const secondSession = await VisionCamera.createCameraSession(false)
