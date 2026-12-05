@@ -15,6 +15,7 @@ namespace VisionCamera { class HybridCameraPreviewOutputSpec_cxx; }
 // Forward declaration of `HybridCameraOutputSpecSwift` to properly resolve imports.
 namespace margelo::nitro::camera { class HybridCameraOutputSpecSwift; }
 
+#include <NitroModules/Promise.hpp>
 #include "HybridCameraOutputSpecSwift.hpp"
 
 #include "VisionCamera-Swift-Cxx-Umbrella.hpp"
@@ -68,7 +69,22 @@ namespace margelo::nitro::camera {
 
   public:
     // Methods
-    
+    inline std::shared_ptr<Promise<void>> pause() override {
+      auto __result = _swiftPart.pause();
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<void>> resume() override {
+      auto __result = _swiftPart.resume();
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
 
   private:
     VisionCamera::HybridCameraPreviewOutputSpec_cxx _swiftPart;

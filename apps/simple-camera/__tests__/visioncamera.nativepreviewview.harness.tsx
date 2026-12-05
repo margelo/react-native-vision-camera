@@ -24,7 +24,11 @@ import type {
   PreviewResizeMode,
   PreviewView,
 } from 'react-native-vision-camera'
-import { NativePreviewView, VisionCamera } from 'react-native-vision-camera'
+import {
+  CommonResolutions,
+  NativePreviewView,
+  VisionCamera,
+} from 'react-native-vision-camera'
 import { deferred, withTimeout } from './test-utils'
 
 interface Layout {
@@ -130,6 +134,62 @@ describe('VisionCamera - NativePreviewView', () => {
       )
 
       expectPreviewGeometry(preview, previewLayout)
+    } finally {
+      errorSub.remove()
+      await session.stop()
+    }
+  })
+
+  it('captures a photo while the preview waits for resume', async () => {
+    const session = await VisionCamera.createCameraSession(false)
+    const previewOutput = VisionCamera.createPreviewOutput()
+    const photoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    const layout = deferred()
+    const previewStarted = deferred()
+    const onPreviewStarted = fn(() => previewStarted.resolve())
+    const errorSub = session.addOnErrorListener(previewStarted.reject)
+
+    try {
+      await previewOutput.pause()
+      await session.configure([
+        {
+          input: backDevice,
+          outputs: [
+            { output: previewOutput, mirrorMode: 'auto' },
+            { output: photoOutput, mirrorMode: 'auto' },
+          ],
+          constraints: [],
+        },
+      ])
+      await render(
+        <NativePreviewView
+          style={StyleSheet.absoluteFill}
+          previewOutput={previewOutput}
+          onLayout={() => layout.resolve()}
+          onPreviewStarted={callback(onPreviewStarted)}
+        />,
+      )
+      await withTimeout(layout.promise, 10_000, 'paused preview layout')
+      await session.start()
+
+      const photo = await photoOutput.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      )
+      try {
+        expect(photo.width).toBeGreaterThan(0)
+      } finally {
+        photo.dispose()
+      }
+      expect(onPreviewStarted).not.toHaveBeenCalled()
+
+      await previewOutput.resume()
+      await withTimeout(previewStarted.promise, 15_000, 'resume preview')
     } finally {
       errorSub.remove()
       await session.stop()

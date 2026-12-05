@@ -15,7 +15,8 @@ namespace margelo::nitro::camera {
     HybridCameraOutputSpec::loadHybridMethods();
     // load custom methods/properties
     registerHybrids(this, [](Prototype& prototype) {
-      
+      prototype.registerHybridMethod("pause", &HybridCameraPreviewOutputSpec::pause);
+      prototype.registerHybridMethod("resume", &HybridCameraPreviewOutputSpec::resume);
     });
   }
 

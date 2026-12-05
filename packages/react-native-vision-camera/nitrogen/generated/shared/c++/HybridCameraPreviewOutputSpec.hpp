@@ -16,6 +16,7 @@
 // Forward declaration of `HybridCameraOutputSpec` to properly resolve imports.
 namespace margelo::nitro::camera { class HybridCameraOutputSpec; }
 
+#include <NitroModules/Promise.hpp>
 #include <memory>
 #include "HybridCameraOutputSpec.hpp"
 
@@ -50,7 +51,8 @@ namespace margelo::nitro::camera {
 
     public:
       // Methods
-      
+      virtual std::shared_ptr<Promise<void>> pause() = 0;
+      virtual std::shared_ptr<Promise<void>> resume() = 0;
 
     protected:
       // Hybrid Setup

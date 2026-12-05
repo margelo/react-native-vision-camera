@@ -59,7 +59,8 @@ namespace margelo::nitro::camera {
 
   public:
     // Methods
-    
+    std::shared_ptr<Promise<void>> pause() override;
+    std::shared_ptr<Promise<void>> resume() override;
 
   private:
     jni::global_ref<JHybridCameraPreviewOutputSpec::JavaPart> _javaPart;

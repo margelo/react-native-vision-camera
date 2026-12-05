@@ -21,4 +21,14 @@ import type { CameraOutput } from './CameraOutput.nitro'
  * const previewOutput = VisionCamera.createPreviewOutput()
  * ```
  */
-export interface CameraPreviewOutput extends CameraOutput {}
+export interface CameraPreviewOutput extends CameraOutput {
+  /**
+   * Freeze the current preview frame. Other outputs keep receiving frames.
+   * Call before starting the session to delay preview until you call {@linkcode resume}.
+   */
+  pause(): Promise<void>
+  /**
+   * Resume streaming frames to the preview.
+   */
+  resume(): Promise<void>
+}

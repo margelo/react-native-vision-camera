@@ -51,6 +51,20 @@ await session.start()
 </Tab>
 </Tabs>
 
+### Freezing the preview
+
+Call `pause()` on the preview output to hold the current frame while the camera keeps recording video, taking photos, or delivering frames to other outputs. Call `resume()` to show the live feed again.
+
+```ts
+await previewOutput.pause()
+// ...
+await previewOutput.resume()
+```
+
+With `<Camera />`, you can access the output through `cameraRef.current?.preview?.previewOutput`.
+
+On Android, CameraX can still report a streaming preview while paused, so `onPreviewStopped` may not fire. In `compatible` mode the view can briefly go black when CameraX reconnects the texture on resume.
+
 ### Preview Resolution
 
 A [`CameraPreviewOutput`](/api/react-native-vision-camera/hybrid-objects/CameraPreviewOutput) does not have a configurable target resolution - since it can never display more pixels than the screen has, it simply prefers any Camera Format that is at least as large as the screen.
