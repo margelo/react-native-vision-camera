@@ -79,7 +79,7 @@
     "react-native": "*",
     "react-native-nitro-modules": ">=0.37.2",
     "react-native-vision-camera": "*",
-    "react-native-worklets": "*"
+    "react-native-worklets": ">=0.8.0"
   },
   "peerDependenciesMeta": {
     "react-native-nitro-modules": {
