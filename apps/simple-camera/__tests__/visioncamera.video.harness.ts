@@ -36,6 +36,32 @@ describe('VisionCamera - Video', () => {
     backDevice = back
   })
 
+  it('applies the video orientation set before the output is connected', async () => {
+    const videoOutput = VisionCamera.createVideoOutput({
+      targetResolution: CommonResolutions.HD_16_9,
+      enableAudio: false,
+    })
+    videoOutput.outputOrientation = 'left'
+    expect(videoOutput.outputOrientation).toBe('left')
+
+    const session = await VisionCamera.createCameraSession(false)
+    try {
+      await session.configure([
+        {
+          input: backDevice,
+          outputs: [{ output: videoOutput, mirrorMode: 'auto' }],
+          constraints: [],
+        },
+      ])
+      expect(videoOutput.outputOrientation).toBe('left')
+
+      videoOutput.outputOrientation = 'down'
+      expect(videoOutput.outputOrientation).toBe('down')
+    } finally {
+      await session.stop()
+    }
+  })
+
   it('records a short clip and finishes with reason "stopped"', async () => {
     const session = await VisionCamera.createCameraSession(false)
     const videoOutput = VisionCamera.createVideoOutput({
