@@ -35,7 +35,7 @@ import com.margelo.nitro.core.Promise
 class VisionCamera : HybridCameraFactorySpec() {
   val context: ReactApplicationContext
     get() = NitroModules.applicationContext ?: throw Error("No ApplicationContext set!")
-  val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+  val cameraProviderFuture by lazy { ProcessCameraProvider.getInstance(context) }
 
   override val cameraPermissionStatus: PermissionStatus
     get() = context.getPermissionStatus(Manifest.permission.CAMERA)
