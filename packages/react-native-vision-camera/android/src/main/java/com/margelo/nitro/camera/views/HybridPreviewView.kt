@@ -80,8 +80,8 @@ class HybridPreviewView(
       if (newResizeMode != field) {
         field = newResizeMode
         uiScope.launch {
-          // Update scaleType
           previewView.scaleType = newResizeMode.toScaleType()
+          updateCameraSpaceToViewPixelsMatrix()
         }
       }
     }
@@ -201,9 +201,7 @@ class HybridPreviewView(
   }
 
   // This matrix maps CameraX sensor coordinates to Android view pixels.
-  // It has to be updated when the PreviewView's layout changes,
-  // we cannot access it directly from `convertCameraPointToViewPoint` each time
-  // since it's accessible from the UI-Thread only.
+  // Cache it on the UI thread so coordinate conversions can read it from any thread.
   private fun updateCameraSpaceToViewPixelsMatrix() {
     cameraSpaceToViewPixelsMatrix = previewView.sensorToViewTransform
   }

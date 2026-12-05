@@ -14,6 +14,7 @@ import {
   fn,
   it,
   render,
+  waitFor,
 } from 'react-native-harness'
 import { callback } from 'react-native-nitro-modules'
 import type {
@@ -1031,94 +1032,80 @@ describe('VisionCamera - NativePreviewView', () => {
     }
   })
 
-  it('supports cover and contain resizeMode previews', async () => {
-    const resizeModes: PreviewResizeMode[] = ['cover', 'contain']
-    let coverTopLeft: Point | undefined
-    let containTopLeft: Point | undefined
+  it('updates preview coordinates when resizeMode changes while streaming', async () => {
+    const session = await VisionCamera.createCameraSession(false)
+    const previewOutput = VisionCamera.createPreviewOutput()
+    await session.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: previewOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
 
-    for (const resizeMode of resizeModes) {
-      const session = await VisionCamera.createCameraSession(false)
-      const previewOutput = VisionCamera.createPreviewOutput()
-      await session.configure([
-        {
-          input: backDevice,
-          outputs: [{ output: previewOutput, mirrorMode: 'auto' }],
-          constraints: [],
-        },
-      ])
+    const previewRef = deferred<PreviewView>()
+    const layout = deferred<Layout>()
+    const previewStarted = deferred()
+    const errorSub = session.addOnErrorListener((error) => {
+      previewRef.reject(error)
+      layout.reject(error)
+      previewStarted.reject(error)
+    })
+    const hybridRef = callback(previewRef.resolve)
+    const onPreviewStarted = callback(previewStarted.resolve)
+    const onLayout = (event: LayoutChangeEvent) =>
+      layout.resolve(toLayout(event))
+    const previewWithMode = (resizeMode: PreviewResizeMode) => (
+      <NativePreviewView
+        style={{ width: 80, height: 300 }}
+        previewOutput={previewOutput}
+        resizeMode={resizeMode}
+        hybridRef={hybridRef}
+        onLayout={onLayout}
+        onPreviewStarted={onPreviewStarted}
+      />
+    )
 
-      const previewRef = deferred<PreviewView>()
-      const layout = deferred<Layout>()
-      const previewStarted = deferred()
-      const errorSub = session.addOnErrorListener((error) => {
-        previewRef.reject(error)
-        layout.reject(error)
-        previewStarted.reject(error)
+    try {
+      const { rerender } = await render(previewWithMode('cover'))
+      const preview = await withTimeout(
+        previewRef.promise,
+        10_000,
+        'preview ref',
+      )
+      const previewLayout = await withTimeout(
+        layout.promise,
+        10_000,
+        'preview layout',
+      )
+      await session.start()
+      await withTimeout(previewStarted.promise, 15_000, 'preview started')
+      expectPreviewGeometry(preview, previewLayout)
+
+      // In contain mode, the same sensor point moves toward the view center.
+      const corner = { x: 0, y: 0 }
+      const sensorPoint = preview.convertViewPointToCameraPoint(corner)
+      await rerender(previewWithMode('contain'))
+      await waitFor(() => {
+        const contained = preview.convertCameraPointToViewPoint(sensorPoint)
+        expect(contained.x).toBeGreaterThan(1)
+        expect(contained.y).toBeGreaterThan(1)
+        const roundTripped = preview.convertViewPointToCameraPoint(contained)
+        expect(roundTripped.x).toBeCloseTo(sensorPoint.x, 2)
+        expect(roundTripped.y).toBeCloseTo(sensorPoint.y, 2)
       })
-      let unmount: (() => void) | undefined
+      expectPreviewGeometry(preview, previewLayout)
 
-      try {
-        const renderResult = await render(
-          <View style={styles.centeredRoot}>
-            <View style={styles.fixedPreviewWrapper}>
-              <NativePreviewView
-                style={styles.fixedPreview}
-                previewOutput={previewOutput}
-                resizeMode={resizeMode}
-                hybridRef={callback((preview: PreviewView) => {
-                  previewRef.resolve(preview)
-                })}
-                onLayout={(event) => {
-                  layout.resolve(toLayout(event))
-                }}
-                onPreviewStarted={callback(previewStarted.resolve)}
-              />
-            </View>
-          </View>,
-        )
-        unmount = renderResult.unmount
-
-        const preview = await withTimeout(
-          previewRef.promise,
-          10_000,
-          `${resizeMode} NativePreviewView hybridRef`,
-        )
-        const previewLayout = await withTimeout(
-          layout.promise,
-          10_000,
-          `${resizeMode} NativePreviewView onLayout`,
-        )
-
-        await session.start()
-        await withTimeout(
-          previewStarted.promise,
-          15_000,
-          `${resizeMode} NativePreviewView onPreviewStarted`,
-        )
-
-        expectPreviewGeometry(preview, previewLayout)
-        const topLeft = preview.convertViewPointToCameraPoint({ x: 0, y: 0 })
-        if (resizeMode === 'cover') coverTopLeft = topLeft
-        else containTopLeft = topLeft
-      } finally {
-        errorSub.remove()
-        await session.stop()
-        unmount?.()
-      }
+      await rerender(previewWithMode('cover'))
+      await waitFor(() => {
+        const covered = preview.convertCameraPointToViewPoint(sensorPoint)
+        expect(covered.x).toBeCloseTo(corner.x, 0)
+        expect(covered.y).toBeCloseTo(corner.y, 0)
+      })
+    } finally {
+      errorSub.remove()
+      await session.stop()
     }
-
-    if (coverTopLeft == null) throw new Error('missing cover top-left point')
-    if (containTopLeft == null)
-      throw new Error('missing contain top-left point')
-    const roundedCoverTopLeft = {
-      x: Number(coverTopLeft.x.toFixed(3)),
-      y: Number(coverTopLeft.y.toFixed(3)),
-    }
-    const roundedContainTopLeft = {
-      x: Number(containTopLeft.x.toFixed(3)),
-      y: Number(containTopLeft.y.toFixed(3)),
-    }
-    expect(roundedCoverTopLeft).not.toEqual(roundedContainTopLeft)
   })
 
   it('supports both Android preview implementation modes', async (context) => {
