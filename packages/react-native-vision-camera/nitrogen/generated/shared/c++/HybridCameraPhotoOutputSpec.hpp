@@ -60,6 +60,8 @@ namespace margelo::nitro::camera {
 
     public:
       // Properties
+      virtual bool getSupportsRawCapture() = 0;
+      virtual bool getSupportsAppleProRAWCapture() = 0;
       virtual bool getSupportsDepthDataDelivery() = 0;
       virtual bool getSupportsCameraCalibrationDataDelivery() = 0;
 

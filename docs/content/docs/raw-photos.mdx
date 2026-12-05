@@ -24,13 +24,16 @@ const photoOutput = usePhotoOutput({
 <Tab value="Imperative">
 ```ts
 const photoOutput = VisionCamera.createPhotoOutput({
-  containerFormat: 'dng'
+  targetResolution: CommonResolutions.UHD_4_3,
+  containerFormat: 'dng',
+  quality: 1,
+  qualityPrioritization: 'quality',
 })
 ```
 </Tab>
 </Tabs>
 
-The [`CameraSession`](/api/react-native-vision-camera/hybrid-objects/CameraSession) internally negotiates your [`Constraint`](/api/react-native-vision-camera/type-aliases/Constraint)s and outputs to find a configuration that supports RAW capture. If RAW is not available on the device, the session configuration will fail - you can check support upfront via [`isSessionConfigSupported(...)`](/api/react-native-vision-camera/hybrid-objects/CameraDevice#issessionconfigsupported).
+To decide whether to offer RAW capture, read [`photoOutput.supportsRawCapture`](/api/react-native-vision-camera/hybrid-objects/CameraPhotoOutput#supportsrawcapture) in `onConfigured` or after `await session.configure(...)`. You can check this on a JPEG output before switching to `'dng'`. Read it again when the camera or session configuration changes. On Android, CameraX reports the camera's RAW capability. The combination of outputs must also support RAW.
 
 #### Use a Preview Image
 
@@ -62,4 +65,4 @@ When a RAW photo is saved via [`saveToTemporaryFileAsync()`](/api/react-native-v
 
 #### Apple ProRAW
 
-If available, Apple devices may automatically capture in Apple ProRAW instead of regular DNG RAW. This provides better multi-Frame fuse details and supports quality prioritization.
+Check [`photoOutput.supportsAppleProRAWCapture`](/api/react-native-vision-camera/hybrid-objects/CameraPhotoOutput#supportsappleprorawcapture) to see whether a DNG output will use Apple ProRAW in the current configuration. If only Bayer RAW is available, the output captures Bayer RAW.

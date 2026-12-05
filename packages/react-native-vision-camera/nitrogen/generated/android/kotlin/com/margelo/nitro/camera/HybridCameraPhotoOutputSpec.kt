@@ -29,6 +29,14 @@ abstract class HybridCameraPhotoOutputSpec: HybridCameraOutputSpec() {
   // Properties
   @get:DoNotStrip
   @get:Keep
+  abstract val supportsRawCapture: Boolean
+  
+  @get:DoNotStrip
+  @get:Keep
+  abstract val supportsAppleProRAWCapture: Boolean
+  
+  @get:DoNotStrip
+  @get:Keep
   abstract val supportsDepthDataDelivery: Boolean
   
   @get:DoNotStrip

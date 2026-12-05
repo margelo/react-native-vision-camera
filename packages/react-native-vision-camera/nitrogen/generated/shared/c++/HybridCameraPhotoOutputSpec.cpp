@@ -15,6 +15,8 @@ namespace margelo::nitro::camera {
     HybridCameraOutputSpec::loadHybridMethods();
     // load custom methods/properties
     registerHybrids(this, [](Prototype& prototype) {
+      prototype.registerHybridGetter("supportsRawCapture", &HybridCameraPhotoOutputSpec::getSupportsRawCapture);
+      prototype.registerHybridGetter("supportsAppleProRAWCapture", &HybridCameraPhotoOutputSpec::getSupportsAppleProRAWCapture);
       prototype.registerHybridGetter("supportsDepthDataDelivery", &HybridCameraPhotoOutputSpec::getSupportsDepthDataDelivery);
       prototype.registerHybridGetter("supportsCameraCalibrationDataDelivery", &HybridCameraPhotoOutputSpec::getSupportsCameraCalibrationDataDelivery);
       prototype.registerHybridMethod("capturePhoto", &HybridCameraPhotoOutputSpec::capturePhoto);

@@ -124,6 +124,20 @@ open class HybridCameraPhotoOutputSpec_cxx : HybridCameraOutputSpec_cxx {
   }
 
   // Properties
+  public final var supportsRawCapture: Bool {
+    @inline(__always)
+    get {
+      return self.__implementation.supportsRawCapture
+    }
+  }
+  
+  public final var supportsAppleProRAWCapture: Bool {
+    @inline(__always)
+    get {
+      return self.__implementation.supportsAppleProRAWCapture
+    }
+  }
+  
   public final var supportsDepthDataDelivery: Bool {
     @inline(__always)
     get {

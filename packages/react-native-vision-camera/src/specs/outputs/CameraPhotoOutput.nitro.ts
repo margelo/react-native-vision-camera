@@ -15,7 +15,7 @@ import type { CameraSessionConfig } from '../session/CameraSessionConfig.nitro'
 import type { CameraOutput } from './CameraOutput.nitro'
 
 // TODO: Move depth data into configuration upfront, I think we need to prepare the Photo Output for that natively.
-// TODO: I think there is no way to get `containerFormat` upfront - we dont know what formats are supported! We need to expose that probably via `CameraDevice.supportedPhotoContainerFormats`
+// TODO: Expose supported processed photo formats (JPEG and HEIC).
 
 /**
  * Configuration options for a {@linkcode CameraPhotoOutput}.
@@ -300,6 +300,25 @@ export interface PhotoFile {
  * ```
  */
 export interface CameraPhotoOutput extends CameraOutput {
+  /**
+   * Whether the connected camera supports RAW (DNG) photo capture.
+   * Read this after session configuration, even on a JPEG output.
+   * Returns false while the output is disconnected.
+   *
+   * On iOS, this includes Bayer RAW and Apple ProRAW for the current
+   * configuration. On Android, CameraX reports the connected camera's
+   * supported output formats. Other use cases can limit which formats
+   * can be configured together.
+   */
+  readonly supportsRawCapture: boolean
+  /**
+   * Whether the current session configuration supports Apple ProRAW.
+   * A DNG output uses Apple ProRAW when available and falls back to
+   * Bayer RAW otherwise. Returns false on Android and while disconnected.
+   *
+   * @platform iOS
+   */
+  readonly supportsAppleProRAWCapture: boolean
   /**
    * Get whether this {@linkcode CameraPhotoOutput} supports
    * capturing depth data alongside with a normal {@linkcode Photo},

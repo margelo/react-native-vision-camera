@@ -132,6 +132,14 @@ class HybridPhotoOutput(
     }
   }
 
+  override val supportsRawCapture: Boolean
+    get() {
+      val cameraInfo = imageCapture?.camera?.cameraInfo ?: return false
+      return ImageCapture.OUTPUT_FORMAT_RAW in ImageCapture.getImageCaptureCapabilities(cameraInfo).supportedOutputFormats
+    }
+
+  override val supportsAppleProRAWCapture: Boolean = false
+
   // TODO: Can we support depth delivery for photos on Android?
   override val supportsDepthDataDelivery: Boolean
     get() = false
