@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import { assert, beforeAll, describe, expect, it } from 'react-native-harness'
 import type {
   CameraDeviceFactory,
@@ -87,6 +88,33 @@ describe('VisionCamera - Devices', () => {
           expect(dynamicRange.colorSpace).not.toBe('unknown')
           expect(dynamicRange.colorRange).not.toBe('unknown')
         }
+      }
+    }
+  })
+
+  it('reports Camera2 metadata support for outputs that request faces', (context) => {
+    if (Platform.OS !== 'android') {
+      return context.skip('Camera2 face detection: Android only')
+    }
+
+    const faces = VisionCamera.createObjectOutput({
+      enabledObjectTypes: ['face'],
+    })
+    const mixed = VisionCamera.createObjectOutput({
+      enabledObjectTypes: ['face', 'qr'],
+    })
+    const codes = VisionCamera.createObjectOutput({
+      enabledObjectTypes: ['qr'],
+    })
+    const empty = VisionCamera.createObjectOutput({ enabledObjectTypes: [] })
+
+    for (const device of factory.cameraDevices) {
+      for (const camera of [device, ...device.physicalDevices]) {
+        const supportsMetadata = camera.mediaTypes.includes('metadata')
+        expect(camera.supportsOutput(faces)).toBe(supportsMetadata)
+        expect(camera.supportsOutput(mixed)).toBe(supportsMetadata)
+        expect(camera.supportsOutput(codes)).toBe(false)
+        expect(camera.supportsOutput(empty)).toBe(false)
       }
     }
   })

@@ -92,7 +92,7 @@ await session.start()
 
 See [`ObjectOutputOptions`](/api/react-native-vision-camera/interfaces/ObjectOutputOptions) for a full list of configuration options for the Object Output.
 
-On Android, request `types: ['face']` to read Camera2 face metadata. Use a single-camera session with another output, such as the preview that `<Camera>` includes. Face detection uses that session without adding an image stream. Cameras that lack face detection emit no callbacks. Other object types are ignored. Use [the Barcode Scanner](barcode-scanner) to scan codes on Android.
+On Android, request `types: ['face']` to read Camera2 face metadata. Use a single-camera session with another output, such as the preview that `<Camera>` includes. Face detection uses that session without adding an image stream. Check `device.supportsOutput(objectOutput)` before waiting for a callback. Cameras that lack face detection emit no callbacks. Other object types are ignored. Use [the Barcode Scanner](barcode-scanner) to scan codes on Android.
 
 Android cameras with full face detection supply tracking IDs. With simple face detection, `faceID` is `-1`. Android faces have no roll or yaw angle. Use `convertScannedObjectCoordinatesToViewCoordinates(face)` to draw bounds over a rotated or mirrored preview.
 

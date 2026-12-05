@@ -18,6 +18,7 @@ import com.margelo.nitro.camera.ObjectOutputOptions
 import com.margelo.nitro.camera.ScannedObjectType
 import com.margelo.nitro.camera.Size
 import com.margelo.nitro.camera.extensions.cameraCharacteristicsOrNull
+import com.margelo.nitro.camera.extensions.getFaceDetectionConfig
 import com.margelo.nitro.camera.hybrids.instances.HybridScannedFace
 import com.margelo.nitro.camera.utils.IdentifiableExecutor
 
@@ -28,7 +29,7 @@ class HybridCameraObjectOutput(
   override var outputOrientation = CameraOrientation.UP
   override val currentResolution: Size? = null
 
-  private val detectsFaces = ScannedObjectType.FACE in options.enabledObjectTypes
+  internal val detectsFaces = ScannedObjectType.FACE in options.enabledObjectTypes
 
   @Volatile
   private var onObjectsScanned: ((Array<HybridScannedObjectSpec>) -> Unit)? = null
@@ -54,20 +55,12 @@ class HybridCameraObjectOutput(
       val faceOutputs = outputs.filter { it.detectsFaces }
       if (faceOutputs.isEmpty()) return
       val characteristics = cameraInfo.cameraCharacteristicsOrNull ?: return
-      val modes = characteristics[CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES] ?: return
-      val mode =
-        when {
-          CaptureRequest.STATISTICS_FACE_DETECT_MODE_FULL in modes -> CaptureRequest.STATISTICS_FACE_DETECT_MODE_FULL
-          CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE in modes -> CaptureRequest.STATISTICS_FACE_DETECT_MODE_SIMPLE
-          else -> return
-        }
-      val activeArray = characteristics[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE] ?: return
-      if (activeArray.isEmpty) return
+      val config = characteristics.getFaceDetectionConfig() ?: return
       builder.camera2Interop {
-        setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, mode)
+        setCaptureRequestOption(CaptureRequest.STATISTICS_FACE_DETECT_MODE, config.mode)
         if (isDeliveryEnabled != null) {
           val uncorrectedArray = characteristics[CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE]
-          setRepeatingCaptureCallback(executor, FaceCaptureCallback(faceOutputs, activeArray, uncorrectedArray, isDeliveryEnabled))
+          setRepeatingCaptureCallback(executor, FaceCaptureCallback(faceOutputs, config.activeArray, uncorrectedArray, isDeliveryEnabled))
         }
       }
     }

@@ -33,6 +33,7 @@ import com.margelo.nitro.camera.extensions.deviceType
 import com.margelo.nitro.camera.extensions.focalLength
 import com.margelo.nitro.camera.extensions.getDefaultSimulatedAperture
 import com.margelo.nitro.camera.extensions.getDepthSizes
+import com.margelo.nitro.camera.extensions.getFaceDetectionConfig
 import com.margelo.nitro.camera.extensions.getPhotoSizes
 import com.margelo.nitro.camera.extensions.getPixelFormats
 import com.margelo.nitro.camera.extensions.getStreamSizes
@@ -43,6 +44,7 @@ import com.margelo.nitro.camera.extensions.modelID
 import com.margelo.nitro.camera.extensions.position
 import com.margelo.nitro.camera.extensions.supportsDistortionCorrection
 import com.margelo.nitro.camera.extensions.zoomLensSwitchFactors
+import com.margelo.nitro.camera.hybrids.outputs.HybridCameraObjectOutput
 import com.margelo.nitro.camera.public.NativeCameraDevice
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import com.margelo.nitro.camera.public.NativeCameraSessionConfig
@@ -61,6 +63,7 @@ class HybridCameraDevice(
 ) : HybridCameraDeviceSpec(),
   NativeCameraDevice {
   private val cameraCharacteristics = cameraInfo.cameraCharacteristicsOrNull
+  private val supportsFaceDetection by lazy { cameraCharacteristics?.getFaceDetectionConfig() != null }
   private val previewCapabilities by lazy {
     Preview.getPreviewCapabilities(cameraInfo)
   }
@@ -213,6 +216,7 @@ class HybridCameraDevice(
   }
 
   override fun supportsOutput(output: HybridCameraOutputSpec): Boolean {
+    if (output is HybridCameraObjectOutput) return output.detectsFaces && supportsFaceDetection
     return output is NativeCameraOutput
   }
 
@@ -255,24 +259,12 @@ class HybridCameraDevice(
 
   override val mediaTypes: Array<MediaType>
     get() {
-      val streamMap =
-        cameraCharacteristics?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-      if (streamMap != null) {
-        // Get available output formats to determine media types
-        val result = arrayListOf<MediaType>()
-        val hasVideo = streamMap.outputFormats.any { ImageFormatUtils.isVideoFormat(it) }
-        if (hasVideo) {
-          result.add(MediaType.VIDEO)
-        }
-        val hasDepth = streamMap.outputFormats.any { ImageFormatUtils.isDepthFormat(it) }
-        if (hasDepth) {
-          result.add(MediaType.DEPTH)
-        }
-        return result.toTypedArray()
-      } else {
-        // Just assume VIDEO works
-        return arrayOf(MediaType.VIDEO)
-      }
+      val formats = cameraCharacteristics?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.outputFormats
+      return buildList {
+        if (formats == null || formats.any(ImageFormatUtils::isVideoFormat)) add(MediaType.VIDEO)
+        if (formats?.any(ImageFormatUtils::isDepthFormat) == true) add(MediaType.DEPTH)
+        if (supportsFaceDetection) add(MediaType.METADATA)
+      }.toTypedArray()
     }
 
   companion object {

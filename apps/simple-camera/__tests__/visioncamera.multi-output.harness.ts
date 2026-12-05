@@ -84,6 +84,10 @@ describe('VisionCamera - Multi-Output', () => {
     const faces = VisionCamera.createObjectOutput({
       enabledObjectTypes: ['face'],
     })
+    let receivedMetadata = false
+    faces.setOnObjectsScannedCallback(() => {
+      receivedMetadata = true
+    })
     const photoOutput = VisionCamera.createPhotoOutput({
       targetResolution: CommonResolutions.HD_4_3,
       containerFormat: 'jpeg',
@@ -112,7 +116,9 @@ describe('VisionCamera - Multi-Output', () => {
       const secondWidth = withoutFaces.width
       withoutFaces.dispose()
       expect(secondWidth).toBeGreaterThan(0)
+      if (receivedMetadata) expect(backDevice.supportsOutput(faces)).toBe(true)
     } finally {
+      faces.setOnObjectsScannedCallback(undefined)
       await session.stop()
     }
   })
