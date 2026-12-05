@@ -34,9 +34,10 @@ extension CLLocation {
     let latN = normalizeNegZero(lat)
     let lonN = normalizeNegZero(lon)
 
-    // No field widths needed; the important part is forced sign and fixed fraction digits.
-    let latPart = String(format: "%+.\(fractionalDigits)f", latN)
-    let lonPart = String(format: "%+.\(fractionalDigits)f", lonN)
+    // Include the sign and pad degrees to two digits for latitude and three for longitude.
+    let fractionWidth = fractionalDigits == 0 ? 0 : 1 + fractionalDigits
+    let latPart = String(format: "%+0*.*f", 3 + fractionWidth, fractionalDigits, latN)
+    let lonPart = String(format: "%+0*.*f", 4 + fractionWidth, fractionalDigits, lonN)
 
     var s = latPart + lonPart
 
