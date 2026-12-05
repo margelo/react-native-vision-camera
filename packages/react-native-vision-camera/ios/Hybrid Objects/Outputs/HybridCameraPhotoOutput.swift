@@ -17,6 +17,15 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
   let requiresDepthFormat: Bool = false
   let output: AVCapturePhotoOutput
 
+  var supportsRawCapture: Bool {
+    guard output.connection(with: .video) != nil else { return false }
+    return output.isAppleProRAWSupported || !output.availableRawPhotoPixelFormatTypes.isEmpty
+  }
+
+  var supportsAppleProRAWCapture: Bool {
+    return output.connection(with: .video) != nil && output.isAppleProRAWSupported
+  }
+
   var supportsDepthDataDelivery: Bool {
     return output.isDepthDataDeliverySupported
   }
@@ -57,11 +66,6 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
 
     output.maxPhotoQualityPrioritization = options.qualityPrioritization.toAVQualityPrioritization()
 
-    if options.containerFormat == .dng {
-      // If we capture RAW photos, try using Apple ProRAW. If not, Bayer14 RAW will be used.
-      output.isAppleProRAWEnabled = output.isAppleProRAWSupported
-    }
-
     if #available(iOS 26, *),
       output.isCameraSensorOrientationCompensationSupported
     {
@@ -81,6 +85,12 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
     }
     try? connection.setOrientation(outputOrientation)
     try? connection.setMirrorMode(config.mirrorMode)
+
+    // ProRAW support depends on the connected camera and its active format.
+    let enableAppleProRAW = options.containerFormat == .dng && output.isAppleProRAWSupported
+    if output.isAppleProRAWEnabled != enableAppleProRAW {
+      output.isAppleProRAWEnabled = enableAppleProRAW
+    }
 
     if #available(iOS 16.0, *) {
       // Configure PhotoOutput to the currently selected Format's max photo size

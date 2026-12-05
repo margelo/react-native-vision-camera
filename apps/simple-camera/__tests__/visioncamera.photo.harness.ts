@@ -333,12 +333,89 @@ describe('VisionCamera - Photo', () => {
     }
   })
 
-  // TODO: Re-enable once VisionCamera exposes a way to query RAW / DNG support
-  //       upfront. Today the CameraX DngCreator path also crashes natively on
-  //       some devices with a buffer-size assertion
-  //       (java.lang.AssertionError: Height and width of image buffer did not
-  //       match height and width of either the preCorrectionActiveArraySize or
-  //       the pixelArraySize.) — see androidx.camera.core.imagecapture.DngImage2Disk.
+  it('reports no RAW capabilities while a photo output is disconnected', async () => {
+    const session = await VisionCamera.createCameraSession(false)
+    const photoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.FHD_4_3,
+      containerFormat: 'jpeg',
+      quality: 1.0,
+      qualityPrioritization: 'quality',
+    })
+    try {
+      expect(photoOutput.supportsRawCapture).toBe(false)
+      expect(photoOutput.supportsAppleProRAWCapture).toBe(false)
+      await session.configure([
+        {
+          input: backDevice,
+          outputs: [{ output: photoOutput, mirrorMode: 'off' }],
+          constraints: [],
+        },
+      ])
+      await session.configure([])
+      expect(photoOutput.supportsRawCapture).toBe(false)
+      expect(photoOutput.supportsAppleProRAWCapture).toBe(false)
+    } finally {
+      await session.stop()
+    }
+  })
+
+  it('captures a DNG photo when a JPEG output reports Apple ProRAW support', async (context) => {
+    const session = await VisionCamera.createCameraSession(false)
+    const options = {
+      targetResolution: CommonResolutions.FHD_4_3,
+      quality: 1.0,
+      qualityPrioritization: 'quality' as const,
+    }
+    const jpegOutput = VisionCamera.createPhotoOutput({
+      ...options,
+      containerFormat: 'jpeg',
+    })
+    try {
+      await session.configure([
+        {
+          input: backDevice,
+          outputs: [{ output: jpegOutput, mirrorMode: 'off' }],
+          constraints: [],
+        },
+      ])
+      if (!jpegOutput.supportsAppleProRAWCapture) {
+        return context.skip('Apple ProRAW: unavailable on this connection')
+      }
+      expect(jpegOutput.supportsRawCapture).toBe(true)
+      const rawOutput = VisionCamera.createPhotoOutput({
+        ...options,
+        containerFormat: 'dng',
+      })
+      await session.configure([
+        {
+          input: backDevice,
+          outputs: [{ output: rawOutput, mirrorMode: 'off' }],
+          constraints: [],
+        },
+      ])
+      expect(rawOutput.supportsRawCapture).toBe(true)
+      expect(rawOutput.supportsAppleProRAWCapture).toBe(true)
+      await session.start()
+      const photo = await rawOutput.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      )
+      try {
+        expect(photo.isRawPhoto).toBe(true)
+        expect(photo.containerFormat).toBe('dng')
+        expect(photo.width).toBeGreaterThan(0)
+        expect(photo.height).toBeGreaterThan(0)
+      } finally {
+        photo.dispose()
+      }
+    } finally {
+      await session.stop()
+    }
+  })
+
+  // TODO: Enable once CameraX DngCreator handles devices whose RAW buffer
+  // dimensions differ from the sensor's active or pixel array, and iOS can
+  // write temporary DNG files on all supported versions.
   it.skip('captures a RAW DNG Photo to a file', async () => {
     const session = await VisionCamera.createCameraSession(false)
     const photoOutput = VisionCamera.createPhotoOutput({

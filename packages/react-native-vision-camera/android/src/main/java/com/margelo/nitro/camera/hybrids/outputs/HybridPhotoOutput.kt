@@ -56,6 +56,8 @@ class HybridPhotoOutput(
 
   private val coroutineScope = CoroutineScope(Dispatchers.Default)
   private var imageCapture: ImageCapture? = null
+
+  @Volatile private var getBoundCameraInfo: () -> CameraInfo? = { null }
   private val shutterSound = MediaActionSound()
   override var mirrorMode: MirrorMode = MirrorMode.AUTO
 
@@ -126,11 +128,20 @@ class HybridPhotoOutput(
           }
         }.build()
 
-    return NativeCameraOutput.PreparedUseCase(imageCapture) {
+    return NativeCameraOutput.PreparedUseCase.withCameraInfo(imageCapture) { getBoundCameraInfo ->
       this.imageCapture = imageCapture
       this.mirrorMode = mirrorMode
+      this.getBoundCameraInfo = getBoundCameraInfo
     }
   }
+
+  override val supportsRawCapture: Boolean
+    get() {
+      val cameraInfo = getBoundCameraInfo() ?: return false
+      return ImageCapture.OUTPUT_FORMAT_RAW in ImageCapture.getImageCaptureCapabilities(cameraInfo).supportedOutputFormats
+    }
+
+  override val supportsAppleProRAWCapture: Boolean = false
 
   // TODO: Can we support depth delivery for photos on Android?
   override val supportsDepthDataDelivery: Boolean
@@ -141,12 +152,12 @@ class HybridPhotoOutput(
     get() = false
 
   private fun shouldMirror(): Boolean {
-    val camera = imageCapture?.camera ?: return false
+    val cameraInfo = getBoundCameraInfo() ?: return false
     return when (mirrorMode) {
       MirrorMode.ON -> true
       MirrorMode.OFF -> false
       // AUTO follows CameraX's default "mirror front only" semantics.
-      MirrorMode.AUTO -> camera.cameraInfo.lensFacing == CameraSelector.LENS_FACING_FRONT
+      MirrorMode.AUTO -> cameraInfo.lensFacing == CameraSelector.LENS_FACING_FRONT
     }
   }
 

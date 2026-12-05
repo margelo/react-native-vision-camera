@@ -94,6 +94,16 @@ namespace margelo::nitro::camera {
   }
 
   // Properties
+  bool JHybridCameraPhotoOutputSpec::getSupportsRawCapture() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getSupportsRawCapture");
+    auto __result = method(_javaPart);
+    return static_cast<bool>(__result);
+  }
+  bool JHybridCameraPhotoOutputSpec::getSupportsAppleProRAWCapture() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getSupportsAppleProRAWCapture");
+    auto __result = method(_javaPart);
+    return static_cast<bool>(__result);
+  }
   bool JHybridCameraPhotoOutputSpec::getSupportsDepthDataDelivery() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("getSupportsDepthDataDelivery");
     auto __result = method(_javaPart);

@@ -97,6 +97,12 @@ namespace margelo::nitro::camera {
 
   public:
     // Properties
+    inline bool getSupportsRawCapture() noexcept override {
+      return _swiftPart.getSupportsRawCapture();
+    }
+    inline bool getSupportsAppleProRAWCapture() noexcept override {
+      return _swiftPart.getSupportsAppleProRAWCapture();
+    }
     inline bool getSupportsDepthDataDelivery() noexcept override {
       return _swiftPart.getSupportsDepthDataDelivery();
     }

@@ -52,6 +52,8 @@ namespace margelo::nitro::camera {
 
   public:
     // Properties
+    bool getSupportsRawCapture() override;
+    bool getSupportsAppleProRAWCapture() override;
     bool getSupportsDepthDataDelivery() override;
     bool getSupportsCameraCalibrationDataDelivery() override;
     MediaType getMediaType() override;

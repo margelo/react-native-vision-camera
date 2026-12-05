@@ -82,7 +82,7 @@ extension CapturePhotoSettings {
       guard let rawFormat = output.bestRawPixelFormat else {
         throw RuntimeError.error(
           withMessage: "This PhotoOutput does not support raw capture (\"dng\" format)! "
-            + "Select a Format that contains `dng` in its `supportedPhotoContainerFormats` to capture raw photos."
+            + "Check `supportsRawCapture` on the connected PhotoOutput."
         )
       }
       return AVCapturePhotoSettings(rawPixelFormatType: rawFormat)

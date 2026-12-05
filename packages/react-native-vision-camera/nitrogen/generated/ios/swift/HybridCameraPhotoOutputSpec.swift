@@ -10,6 +10,8 @@ import NitroModules
 /// See ``HybridCameraPhotoOutputSpec``
 public protocol HybridCameraPhotoOutputSpec_protocol: HybridObject, HybridCameraOutputSpec_protocol {
   // Properties
+  var supportsRawCapture: Bool { get }
+  var supportsAppleProRAWCapture: Bool { get }
   var supportsDepthDataDelivery: Bool { get }
   var supportsCameraCalibrationDataDelivery: Bool { get }
 
