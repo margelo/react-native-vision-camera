@@ -128,6 +128,9 @@ android {
           "${project.buildDir}/generated/source/codegen/java"
         ]
       }
+      // AGP 9's built-in Kotlin only compiles kotlin.srcDirs, not the extra java.srcDirs
+      // that the Nitrogen autolinking.gradle adds for the generated Kotlin files.
+      kotlin.srcDirs += ["${project.projectDir}/../nitrogen/generated/android/kotlin"]
     }
   }
 }
