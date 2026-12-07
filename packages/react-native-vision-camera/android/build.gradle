@@ -19,7 +19,14 @@ def isNewArchitectureEnabled() {
 }
 
 apply plugin: "com.android.library"
-apply plugin: 'org.jetbrains.kotlin.android'
+// AGP 9 ships built-in Kotlin support and registers the `kotlin` extension
+// itself. Applying the Kotlin plugin on top of it fails configuration with
+// "Cannot add extension with name 'kotlin'". Only apply it when nothing has
+// registered that extension yet.
+if (project.extensions.findByName('kotlin') == null) {
+  apply plugin: 'org.jetbrains.kotlin.android'
+}
+
 apply from: '../nitrogen/generated/android/VisionCamera+autolinking.gradle'
 apply from: "./fix-prefab.gradle"
 
@@ -127,6 +134,9 @@ android {
           "${project.buildDir}/generated/source/codegen/java"
         ]
       }
+      // AGP 9's built-in Kotlin only compiles kotlin.srcDirs, not the extra java.srcDirs
+      // that the Nitrogen autolinking.gradle adds for the generated Kotlin files.
+      kotlin.srcDirs += ["${project.projectDir}/../nitrogen/generated/android/kotlin"]
     }
   }
 }
