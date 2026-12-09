@@ -4,8 +4,8 @@ import { callback } from 'react-native-nitro-modules'
 import type { SharedValue } from 'react-native-reanimated'
 import { useGestureControllers } from '../hooks/internal/useGestureControllers'
 import { type CameraProps, useCamera } from '../hooks/useCamera'
-import { usePreviewOutput } from '../hooks/usePreviewOutput'
 import type { CameraController } from '../specs/CameraController.nitro'
+import type { CameraOrientation } from '../specs/common-types/CameraOrientation'
 import type {
   FocusOptions,
   MeteringMode,
@@ -16,6 +16,7 @@ import type {
   PreviewViewMethods,
   PreviewViewProps,
 } from '../specs/views/PreviewView.nitro'
+import { VisionCamera } from '../VisionCamera'
 import { NativePreviewView } from './NativePreviewView'
 
 /**
@@ -86,6 +87,12 @@ export interface CameraViewProps
    * stopped streaming Frames.
    */
   onPreviewStopped?: () => void
+  /**
+   * Sets a fixed preview orientation on Android. Use `compatible` mode for
+   * rotations that differ from the display. Capture outputs still follow
+   * {@linkcode CameraProps.orientationSource}.
+   */
+  fixedPreviewOrientation?: CameraOrientation
 
   // Native gestures
   /**
@@ -114,6 +121,7 @@ function CameraImpl({
   resizeMode,
   onPreviewStarted,
   onPreviewStopped,
+  fixedPreviewOrientation,
   outputs = [],
   enableNativeZoomGesture = false,
   enableNativeTapToFocusGesture = false,
@@ -121,7 +129,13 @@ function CameraImpl({
   ...props
 }: CameraViewProps): React.ReactElement {
   // 1. Create `PreviewOutput` for the Camera
-  const previewOutput = usePreviewOutput()
+  const previewOutput = useMemo(() => {
+    const output = VisionCamera.createPreviewOutput()
+    if (fixedPreviewOrientation != null) {
+      output.outputOrientation = fixedPreviewOrientation
+    }
+    return output
+  }, [fixedPreviewOrientation])
 
   // 3. Create session/controller and add the preview output
   const controller = useCamera({

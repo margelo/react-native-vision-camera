@@ -10,6 +10,7 @@ import com.margelo.nitro.camera.TargetStabilizationMode
 import com.margelo.nitro.camera.extensions.converters.fromMirrorMode
 import com.margelo.nitro.camera.extensions.converters.toMirrorMode
 import com.margelo.nitro.camera.extensions.converters.toSize
+import com.margelo.nitro.camera.extensions.surfaceRotation
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import com.margelo.nitro.camera.public.NativePreviewOutput
 
@@ -18,11 +19,12 @@ class HybridPreviewOutput :
   NativeCameraOutput,
   NativePreviewOutput {
   override val mediaType: MediaType = MediaType.VIDEO
+  private var fixedOrientation: CameraOrientation? = null
   override var outputOrientation: CameraOrientation
-    get() = CameraOrientation.UP
-    set(_) {
-      // Setting orientation in a Preview output does nothing.
-      // It is controlled by the PreviewView.
+    get() = fixedOrientation ?: CameraOrientation.UP
+    set(value) {
+      fixedOrientation = value
+      preview?.targetRotation = value.surfaceRotation
     }
   override val mirrorMode: MirrorMode
     get() {
@@ -57,6 +59,7 @@ class HybridPreviewOutput :
         .apply {
           // isMirrored={...}
           setMirrorMode(mirrorMode.toMirrorMode())
+          fixedOrientation?.let { setTargetRotation(it.surfaceRotation) }
 
           // stabilizationMode={...}
           when (config.previewStabilizationMode) {

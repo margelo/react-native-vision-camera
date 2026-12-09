@@ -291,6 +291,8 @@ export function useCamera({
   useEffect(() => {
     if (orientation == null) return
     for (const output of outputs) {
+      // The preview follows the display unless its orientation is set explicitly.
+      if (output.name === 'CameraPreviewOutput') continue
       output.outputOrientation = orientation
     }
   }, [orientation, outputs])
