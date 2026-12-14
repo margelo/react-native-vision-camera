@@ -18,8 +18,14 @@ public extension PhotoOutputOptions {
   /**
    * Create a new instance of `PhotoOutputOptions`.
    */
-  init(targetResolution: Size, containerFormat: TargetPhotoContainerFormat, quality: Double, qualityPrioritization: QualityPrioritization, previewImageTargetSize: Size?) {
-    self.init(targetResolution, containerFormat, quality, qualityPrioritization, { () -> bridge.std__optional_Size_ in
+  init(enableDepthData: Bool?, targetResolution: Size, containerFormat: TargetPhotoContainerFormat, quality: Double, qualityPrioritization: QualityPrioritization, previewImageTargetSize: Size?) {
+    self.init({ () -> bridge.std__optional_bool_ in
+      if let __unwrappedValue = enableDepthData {
+        return bridge.create_std__optional_bool_(__unwrappedValue)
+      } else {
+        return .init()
+      }
+    }(), targetResolution, containerFormat, quality, qualityPrioritization, { () -> bridge.std__optional_Size_ in
       if let __unwrappedValue = previewImageTargetSize {
         return bridge.create_std__optional_Size_(__unwrappedValue)
       } else {
@@ -29,25 +35,37 @@ public extension PhotoOutputOptions {
   }
 
   @inline(__always)
+  var enableDepthData: Bool? {
+    return { () -> Bool? in
+      if bridge.has_value_std__optional_bool_(self.__enableDepthData) {
+        let __unwrapped = bridge.get_std__optional_bool_(self.__enableDepthData)
+        return __unwrapped
+      } else {
+        return nil
+      }
+    }()
+  }
+
+  @inline(__always)
   var targetResolution: Size {
     return self.__targetResolution
   }
-  
+
   @inline(__always)
   var containerFormat: TargetPhotoContainerFormat {
     return self.__containerFormat
   }
-  
+
   @inline(__always)
   var quality: Double {
     return self.__quality
   }
-  
+
   @inline(__always)
   var qualityPrioritization: QualityPrioritization {
     return self.__qualityPrioritization
   }
-  
+
   @inline(__always)
   var previewImageTargetSize: Size? {
     return self.__previewImageTargetSize.value

@@ -35,10 +35,10 @@ namespace margelo::nitro::camera { enum class TargetPhotoContainerFormat; }
 // Forward declaration of `QualityPrioritization` to properly resolve imports.
 namespace margelo::nitro::camera { enum class QualityPrioritization; }
 
+#include <optional>
 #include "Size.hpp"
 #include "TargetPhotoContainerFormat.hpp"
 #include "QualityPrioritization.hpp"
-#include <optional>
 
 namespace margelo::nitro::camera {
 
@@ -47,6 +47,7 @@ namespace margelo::nitro::camera {
    */
   struct PhotoOutputOptions final {
   public:
+    std::optional<bool> enableDepthData     SWIFT_PRIVATE;
     Size targetResolution     SWIFT_PRIVATE;
     TargetPhotoContainerFormat containerFormat     SWIFT_PRIVATE;
     double quality     SWIFT_PRIVATE;
@@ -55,7 +56,7 @@ namespace margelo::nitro::camera {
 
   public:
     PhotoOutputOptions() = default;
-    explicit PhotoOutputOptions(Size targetResolution, TargetPhotoContainerFormat containerFormat, double quality, QualityPrioritization qualityPrioritization, std::optional<Size> previewImageTargetSize): targetResolution(targetResolution), containerFormat(containerFormat), quality(quality), qualityPrioritization(qualityPrioritization), previewImageTargetSize(previewImageTargetSize) {}
+    explicit PhotoOutputOptions(std::optional<bool> enableDepthData, Size targetResolution, TargetPhotoContainerFormat containerFormat, double quality, QualityPrioritization qualityPrioritization, std::optional<Size> previewImageTargetSize): enableDepthData(enableDepthData), targetResolution(targetResolution), containerFormat(containerFormat), quality(quality), qualityPrioritization(qualityPrioritization), previewImageTargetSize(previewImageTargetSize) {}
 
   public:
     friend bool operator==(const PhotoOutputOptions& lhs, const PhotoOutputOptions& rhs) = default;
@@ -71,6 +72,7 @@ namespace margelo::nitro {
     static inline margelo::nitro::camera::PhotoOutputOptions fromJSI(jsi::Runtime& runtime, const jsi::Value& arg) {
       jsi::Object obj = arg.asObject(runtime);
       return margelo::nitro::camera::PhotoOutputOptions(
+        JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "enableDepthData"))),
         JSIConverter<margelo::nitro::camera::Size>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetResolution"))),
         JSIConverter<margelo::nitro::camera::TargetPhotoContainerFormat>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "containerFormat"))),
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "quality"))),
@@ -80,6 +82,7 @@ namespace margelo::nitro {
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::camera::PhotoOutputOptions& arg) {
       jsi::Object obj(runtime);
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "enableDepthData"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.enableDepthData));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "targetResolution"), JSIConverter<margelo::nitro::camera::Size>::toJSI(runtime, arg.targetResolution));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "containerFormat"), JSIConverter<margelo::nitro::camera::TargetPhotoContainerFormat>::toJSI(runtime, arg.containerFormat));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "quality"), JSIConverter<double>::toJSI(runtime, arg.quality));
@@ -95,6 +98,7 @@ namespace margelo::nitro {
       if (!nitro::isPlainObject(runtime, obj)) {
         return false;
       }
+      if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "enableDepthData")))) return false;
       if (!JSIConverter<margelo::nitro::camera::Size>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetResolution")))) return false;
       if (!JSIConverter<margelo::nitro::camera::TargetPhotoContainerFormat>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "containerFormat")))) return false;
       if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "quality")))) return false;
