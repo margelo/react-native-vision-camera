@@ -135,17 +135,22 @@ extension CapturePhotoSettings {
     }
     // enableDepthData={...}
     if let enableDepthData {
-      // TODO: This is probably broken since we need to set `output.enableDepthDataDelivery` first,
-      //       at init or configuration time (configure(...)), not at each capture.
-      guard settings.supportsDepthData else {
+      guard !enableDepthData || settings.supportsDepthData else {
         throw RuntimeError.error(
           withMessage:
             "Depth Data is only available in processed photo formats such as JPEG or HEIC - not in RAW/DNG!"
         )
       }
-      if enableDepthData && !output.isDepthDataDeliverySupported {
+      if enableDepthData && options.enableDepthData != true {
         throw RuntimeError.error(
-          withMessage: "`enableDepthData` is not supported on this PhotoOutput!")
+          withMessage:
+            "`enableDepthData` requires `PhotoOutputOptions.enableDepthData` to be enabled before configuring the CameraSession!"
+        )
+      }
+      if enableDepthData && !output.isDepthDataDeliveryEnabled {
+        throw RuntimeError.error(
+          withMessage:
+            "`enableDepthData` is not available for the configured Camera device and format!")
       }
       settings.isDepthDataDeliveryEnabled = enableDepthData
       settings.embedsDepthDataInPhoto = enableDepthData

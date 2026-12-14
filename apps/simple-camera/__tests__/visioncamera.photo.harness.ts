@@ -164,6 +164,36 @@ describe('VisionCamera - Photo', () => {
     await session.stop()
   })
 
+  it('rejects depth capture before native capture when depth was not configured', async (context) => {
+    if (Platform.OS !== 'ios') {
+      return context.skip('Photo depth delivery: iOS only')
+    }
+
+    const session = await VisionCamera.createCameraSession(false)
+    const photoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.FHD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.9,
+      qualityPrioritization: 'balanced',
+    })
+    await session.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: photoOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    await session.start()
+
+    try {
+      await expect(
+        photoOutput.capturePhoto({ enableDepthData: true }, {}),
+      ).rejects.toThrow('PhotoOutputOptions.enableDepthData')
+    } finally {
+      await session.stop()
+    }
+  })
+
   it('checks and reads a native Photo pixel buffer in-memory', async (context) => {
     const session = await VisionCamera.createCameraSession(false)
     const photoOutput = VisionCamera.createPhotoOutput({

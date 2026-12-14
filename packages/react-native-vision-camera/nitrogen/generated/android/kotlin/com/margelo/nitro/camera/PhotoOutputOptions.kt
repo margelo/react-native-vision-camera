@@ -20,6 +20,9 @@ import java.util.Objects
 data class PhotoOutputOptions(
   @DoNotStrip
   @Keep
+  val enableDepthData: Boolean?,
+  @DoNotStrip
+  @Keep
   val targetResolution: Size,
   @DoNotStrip
   @Keep
@@ -39,7 +42,8 @@ data class PhotoOutputOptions(
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is PhotoOutputOptions) return false
-    return Objects.deepEquals(this.targetResolution, other.targetResolution)
+    return Objects.deepEquals(this.enableDepthData, other.enableDepthData)
+      && Objects.deepEquals(this.targetResolution, other.targetResolution)
       && Objects.deepEquals(this.containerFormat, other.containerFormat)
       && Objects.deepEquals(this.quality, other.quality)
       && Objects.deepEquals(this.qualityPrioritization, other.qualityPrioritization)
@@ -48,6 +52,7 @@ data class PhotoOutputOptions(
 
   override fun hashCode(): Int {
     return arrayOf<Any?>(
+      enableDepthData,
       targetResolution,
       containerFormat,
       quality,
@@ -64,8 +69,8 @@ data class PhotoOutputOptions(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(targetResolution: Size, containerFormat: TargetPhotoContainerFormat, quality: Double, qualityPrioritization: QualityPrioritization, previewImageTargetSize: Size?): PhotoOutputOptions {
-      return PhotoOutputOptions(targetResolution, containerFormat, quality, qualityPrioritization, previewImageTargetSize)
+    private fun fromCpp(enableDepthData: Boolean?, targetResolution: Size, containerFormat: TargetPhotoContainerFormat, quality: Double, qualityPrioritization: QualityPrioritization, previewImageTargetSize: Size?): PhotoOutputOptions {
+      return PhotoOutputOptions(enableDepthData, targetResolution, containerFormat, quality, qualityPrioritization, previewImageTargetSize)
     }
   }
 }

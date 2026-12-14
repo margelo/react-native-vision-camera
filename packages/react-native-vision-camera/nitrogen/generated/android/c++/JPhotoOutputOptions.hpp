@@ -37,6 +37,8 @@ namespace margelo::nitro::camera {
     [[nodiscard]]
     PhotoOutputOptions toCpp() const {
       static const auto clazz = javaClassStatic();
+      static const auto fieldEnableDepthData = clazz->getField<jni::JBoolean>("enableDepthData");
+      jni::local_ref<jni::JBoolean> enableDepthData = this->getFieldValue(fieldEnableDepthData);
       static const auto fieldTargetResolution = clazz->getField<JSize>("targetResolution");
       jni::local_ref<JSize> targetResolution = this->getFieldValue(fieldTargetResolution);
       static const auto fieldContainerFormat = clazz->getField<JTargetPhotoContainerFormat>("containerFormat");
@@ -48,6 +50,7 @@ namespace margelo::nitro::camera {
       static const auto fieldPreviewImageTargetSize = clazz->getField<JSize>("previewImageTargetSize");
       jni::local_ref<JSize> previewImageTargetSize = this->getFieldValue(fieldPreviewImageTargetSize);
       return PhotoOutputOptions(
+        enableDepthData != nullptr ? std::make_optional(static_cast<bool>(enableDepthData->value())) : std::nullopt,
         targetResolution->toCpp(),
         containerFormat->toCpp(),
         quality,
@@ -62,11 +65,12 @@ namespace margelo::nitro::camera {
      */
     [[maybe_unused]]
     static jni::local_ref<JPhotoOutputOptions::javaobject> fromCpp(const PhotoOutputOptions& value) {
-      using JSignature = JPhotoOutputOptions(jni::alias_ref<JSize>, jni::alias_ref<JTargetPhotoContainerFormat>, double, jni::alias_ref<JQualityPrioritization>, jni::alias_ref<JSize>);
+      using JSignature = JPhotoOutputOptions(jni::alias_ref<jni::JBoolean>, jni::alias_ref<JSize>, jni::alias_ref<JTargetPhotoContainerFormat>, double, jni::alias_ref<JQualityPrioritization>, jni::alias_ref<JSize>);
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
       return create(
         clazz,
+        value.enableDepthData.has_value() ? jni::JBoolean::valueOf(value.enableDepthData.value()) : nullptr,
         JSize::fromCpp(value.targetResolution),
         JTargetPhotoContainerFormat::fromCpp(value.containerFormat),
         value.quality,

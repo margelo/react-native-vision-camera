@@ -25,6 +25,20 @@ import type { CameraOutput } from './CameraOutput.nitro'
  */
 export interface PhotoOutputOptions {
   /**
+   * Enables depth data delivery for processed photos on iOS.
+   *
+   * When enabled, the camera session selects a compatible depth format and
+   * configures the photo output before capture. Individual captures still
+   * opt in with {@linkcode CapturePhotoSettings.enableDepthData}.
+   *
+   * This option has no effect on Android, where photo depth delivery is not
+   * currently supported.
+   *
+   * @platform iOS
+   * @default false
+   */
+  enableDepthData?: boolean
+  /**
    * The target Photo Resolution to use.
    *
    * @discussion
@@ -304,6 +318,10 @@ export interface CameraPhotoOutput extends CameraOutput {
    * Get whether this {@linkcode CameraPhotoOutput} supports
    * capturing depth data alongside with a normal {@linkcode Photo},
    * e.g. for portrait effects matte.
+   *
+   * On iOS, this reports whether the attached device and active format
+   * support depth delivery. Configure {@linkcode PhotoOutputOptions.enableDepthData}
+   * to enable depth delivery before capture.
    * @see {@linkcode CapturePhotoSettings.enableDepthData}
    */
   readonly supportsDepthDataDelivery: boolean

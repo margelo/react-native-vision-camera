@@ -13,8 +13,9 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
   private let options: PhotoOutputOptions
   let mediaType: MediaType = .video
   let requiresAudioInput: Bool = false
-  // TODO: If depth data delivery is configured, we probably should return `true` here
-  let requiresDepthFormat: Bool = false
+  var requiresDepthFormat: Bool {
+    return options.enableDepthData == true
+  }
   let output: AVCapturePhotoOutput
 
   var supportsDepthDataDelivery: Bool {
@@ -51,6 +52,11 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
   }
 
   init(options: PhotoOutputOptions) throws {
+    if options.enableDepthData == true && options.containerFormat == .dng {
+      throw RuntimeError.error(
+        withMessage: "`PhotoOutputOptions.enableDepthData` is not supported for RAW/DNG photos!"
+      )
+    }
     self.output = AVCapturePhotoOutput()
     self.options = options
     super.init()
@@ -82,6 +88,7 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
     try? connection.setOrientation(outputOrientation)
     try? connection.setMirrorMode(config.mirrorMode)
 
+    var shouldPrepareDefaultPhotoSettings = false
     if #available(iOS 16.0, *) {
       // Configure PhotoOutput to the currently selected Format's max photo size
       if let nativeDevice = connection.deviceInput {
@@ -93,9 +100,22 @@ final class HybridCameraPhotoOutput: HybridCameraPhotoOutputSpec, NativeCameraOu
         {
           // Target max photo dimensions have changed, re-configure
           output.maxPhotoDimensions = nearestPhotoDimension
-          try? prepareDefaultPhotoSettings()
+          shouldPrepareDefaultPhotoSettings = true
         }
       }
+    }
+
+    let shouldEnableDepthData =
+      options.enableDepthData == true
+      && output.isDepthDataDeliverySupported
+      && connection.deviceInput?.device.activeDepthDataFormat != nil
+    if output.isDepthDataDeliveryEnabled != shouldEnableDepthData {
+      output.isDepthDataDeliveryEnabled = shouldEnableDepthData
+      shouldPrepareDefaultPhotoSettings = true
+    }
+
+    if shouldPrepareDefaultPhotoSettings {
+      try? prepareDefaultPhotoSettings()
     }
   }
 

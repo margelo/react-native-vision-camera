@@ -68,6 +68,30 @@ await session.start()
 
 See [`PhotoOutputOptions`](/api/react-native-vision-camera/interfaces/PhotoOutputOptions) for a full list of configuration options for the Photo Output.
 
+### Capturing depth data
+
+On iOS, enable depth delivery when creating the photo output. This lets the
+session select a compatible camera format and prepares AVFoundation before a
+capture requests depth data:
+
+```ts
+const photoOutput = usePhotoOutput({
+  containerFormat: 'jpeg',
+  enableDepthData: true,
+})
+
+const photo = await photoOutput.capturePhoto({ enableDepthData: true }, {})
+const depth = photo.depth
+depth?.dispose()
+photo.dispose()
+```
+
+Check `photoOutput.supportsDepthDataDelivery` after attaching the output to the
+session to see whether its active camera format supports depth. Depth capture is
+supported for processed photos such as JPEG and HEIC, not RAW photos. The output
+option defaults to `false`, so ordinary photo capture does not enable the
+additional depth pipeline.
+
 ### Capturing Photos
 
 #### Capturing Photos in-memory

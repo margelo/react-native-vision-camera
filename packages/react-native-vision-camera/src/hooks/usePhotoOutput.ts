@@ -35,6 +35,7 @@ export function usePhotoOutput({
   quality = 0.9,
   qualityPrioritization = 'balanced',
   previewImageTargetSize = undefined,
+  enableDepthData = false,
 }: Partial<PhotoOutputOptions> = {}): CameraPhotoOutput {
   // 1. `Size`s are usually inline object literals - memoize them by value.
   const memoizedTargetResolution = useMemoizedSize(targetResolution)
@@ -49,6 +50,7 @@ export function usePhotoOutput({
         quality: quality,
         qualityPrioritization: qualityPrioritization,
         previewImageTargetSize: memoizedPreviewImageTargetSize,
+        enableDepthData: enableDepthData,
       }),
     [
       memoizedTargetResolution,
@@ -56,6 +58,7 @@ export function usePhotoOutput({
       quality,
       qualityPrioritization,
       memoizedPreviewImageTargetSize,
+      enableDepthData,
     ],
   )
 
