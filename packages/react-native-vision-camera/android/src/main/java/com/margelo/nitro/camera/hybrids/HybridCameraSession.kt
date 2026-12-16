@@ -129,6 +129,8 @@ class HybridCameraSession(
               )
             }
           Log.i(TAG, "Binding configs: ${configs.joinToString { it.useCaseGroup.useCases.joinToString { it.name } }}")
+          // CameraX can only bind concurrent cameras when no other use-cases are bound.
+          cameraProvider.unbindAll()
           val concurrentCamera = cameraProvider.bindToLifecycle(configs)
           boundUseCases = allPreparedUseCases.map { it.useCase }
           // Notify all outputs that their use-cases are now attached to the Camera
@@ -171,8 +173,9 @@ class HybridCameraSession(
   private fun unbindOwnUseCases() {
     boundSessionConfig?.let { cameraProvider.unbind(it) }
     boundSessionConfig = null
-    if (boundUseCases.isNotEmpty()) {
-      cameraProvider.unbind(*boundUseCases.toTypedArray())
+    // Concurrent cameras can only be unbound all at once, and only while they are still ours.
+    if (boundUseCases.any { cameraProvider.isBound(it) }) {
+      cameraProvider.unbindAll()
     }
     boundUseCases = emptyList()
   }
