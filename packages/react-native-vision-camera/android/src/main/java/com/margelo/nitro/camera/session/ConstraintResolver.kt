@@ -19,6 +19,7 @@ import com.margelo.nitro.camera.TargetStabilizationMode
 import com.margelo.nitro.camera.VideoDynamicRangeConstraint
 import com.margelo.nitro.camera.VideoStabilizationModeConstraint
 import com.margelo.nitro.camera.extensions.converters.toDynamicRange
+import com.margelo.nitro.camera.hybrids.outputs.HybridVideoOutput
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import kotlin.math.abs
 
@@ -55,10 +56,15 @@ object ConstraintResolver {
         .filter { it.isSupportedIndividually(cameraInfo) }
         .toMutableList()
 
+    val videoOutput = outputConfigurations.firstNotNullOfOrNull { it.output as? HybridVideoOutput }
+
     // Pass 1: Resolve features (stab, HDR, etc.) via isSessionConfigSupported.
     // SessionConfig is built WITHOUT FPS — FPS ranges depend on the resolved features.
     while (true) {
-      val config = activeConstraints.toConfig()
+      val constraintsConfig = activeConstraints.toConfig()
+      // Not a constraint, but outputs that show what is recorded (the Preview) follow the video output.
+      val videoAspectRatio = videoOutput?.getExpectedAspectRatio(cameraInfo, constraintsConfig.videoDynamicRange)
+      val config = constraintsConfig.copy(videoAspectRatio = videoAspectRatio)
       val preparedUseCases =
         outputConfigurations.map { outputConfiguration ->
           val output =
@@ -147,6 +153,7 @@ internal fun List<Constraint>.toConfig(): NativeCameraOutput.Config {
     videoStabilizationMode = firstNotNullOfOrNull { it.asType<VideoStabilizationModeConstraint>() }?.videoStabilizationMode,
     videoDynamicRange = firstNotNullOfOrNull { it.asType<VideoDynamicRangeConstraint>() }?.videoDynamicRange,
     photoHDR = firstNotNullOfOrNull { it.asType<PhotoHDRConstraint>() }?.photoHDR,
+    videoAspectRatio = null, // not a constraint, read from the video output
   )
 }
 

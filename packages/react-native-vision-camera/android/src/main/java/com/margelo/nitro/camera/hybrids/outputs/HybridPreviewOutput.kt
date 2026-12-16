@@ -1,6 +1,8 @@
 package com.margelo.nitro.camera.hybrids.outputs
 
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import com.margelo.nitro.camera.CameraOrientation
 import com.margelo.nitro.camera.HybridCameraPreviewOutputSpec
 import com.margelo.nitro.camera.MediaType
@@ -57,6 +59,18 @@ class HybridPreviewOutput :
         .apply {
           // isMirrored={...}
           setMirrorMode(mirrorMode.toMirrorMode())
+
+          // Aspect Ratio - CameraX defaults to 4:3. If there is a video output, stream in the aspect
+          // ratio it records in instead, so the Preview shows the field of view that is recorded.
+          config.videoAspectRatio?.let { aspectRatio ->
+            val aspectRatioStrategy = AspectRatioStrategy(aspectRatio, AspectRatioStrategy.FALLBACK_RULE_AUTO)
+            val resolutionSelector =
+              ResolutionSelector
+                .Builder()
+                .setAspectRatioStrategy(aspectRatioStrategy)
+                .build()
+            setResolutionSelector(resolutionSelector)
+          }
 
           // stabilizationMode={...}
           when (config.previewStabilizationMode) {

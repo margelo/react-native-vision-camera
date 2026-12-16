@@ -17,6 +17,8 @@ interface NativeCameraOutput {
     val videoStabilizationMode: TargetStabilizationMode?,
     val videoDynamicRange: TargetDynamicRange?,
     val photoHDR: Boolean?,
+    /** The [androidx.camera.core.AspectRatio] the video output is expected to record in, if there is one. */
+    val videoAspectRatio: Int?,
   )
 
   /**
