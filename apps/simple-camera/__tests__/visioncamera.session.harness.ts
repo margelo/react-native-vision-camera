@@ -445,6 +445,73 @@ describe('VisionCamera - Session', () => {
     await sessionA.stop()
   })
 
+  it('keeps a running session bound when an older session is cleared', async () => {
+    const backDevice = factory.getDefaultCamera('back')
+    assert.exists(backDevice, 'no back camera')
+
+    const olderSession = await VisionCamera.createCameraSession(false)
+    const olderPhotoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    await olderSession.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: olderPhotoOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    const olderStarted = deferred()
+    const olderStartSub = olderSession.addOnStartedListener(
+      olderStarted.resolve,
+    )
+    await olderSession.start()
+    await withTimeout(olderStarted.promise, 10_000, 'older session start')
+    olderStartSub.remove()
+
+    // A replacement <Camera> can configure its session before the one it
+    // replaces is torn down.
+    const newerSession = await VisionCamera.createCameraSession(false)
+    const newerPhotoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    await newerSession.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: newerPhotoOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    const newerStarted = deferred()
+    const newerStartSub = newerSession.addOnStartedListener(
+      newerStarted.resolve,
+    )
+    await newerSession.start()
+    await withTimeout(newerStarted.promise, 10_000, 'newer session start')
+    newerStartSub.remove()
+
+    await olderSession.stop()
+    await olderSession.configure([])
+
+    const photo = await withTimeout(
+      newerPhotoOutput.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      ),
+      10_000,
+      'newer session capture after the older session was cleared',
+    )
+    expect(photo.width).toBeGreaterThan(0)
+    photo.dispose()
+
+    await newerSession.stop()
+  })
+
   it('supports a multi-cam session when the platform allows it', async (context) => {
     if (!VisionCamera.supportsMultiCamSessions) {
       return context.skip('multi-cam session: not supported on this platform')
