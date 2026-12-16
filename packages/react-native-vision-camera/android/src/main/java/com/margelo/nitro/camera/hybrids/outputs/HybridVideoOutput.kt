@@ -3,8 +3,11 @@ package com.margelo.nitro.camera.hybrids.outputs
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.DynamicRange
 import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
 import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
 import com.margelo.nitro.NitroModules
@@ -15,6 +18,7 @@ import com.margelo.nitro.camera.MediaType
 import com.margelo.nitro.camera.MirrorMode
 import com.margelo.nitro.camera.RecorderSettings
 import com.margelo.nitro.camera.Size
+import com.margelo.nitro.camera.TargetDynamicRange
 import com.margelo.nitro.camera.TargetStabilizationMode
 import com.margelo.nitro.camera.VideoCodec
 import com.margelo.nitro.camera.VideoOutputOptions
@@ -25,6 +29,7 @@ import com.margelo.nitro.camera.extensions.converters.toMirrorMode
 import com.margelo.nitro.camera.extensions.converters.toSize
 import com.margelo.nitro.camera.extensions.surfaceRotation
 import com.margelo.nitro.camera.extensions.toQualitySelector
+import com.margelo.nitro.camera.extensions.toSortedQualities
 import com.margelo.nitro.camera.hybrids.recording.HybridVideoRecorder
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import com.margelo.nitro.camera.public.NativeLocation
@@ -89,6 +94,28 @@ class HybridVideoOutput(
           val qualitySelector = options.targetResolution.toQualitySelector()
           setQualitySelector(qualitySelector)
         }.build()
+  }
+
+  /**
+   * Gets the [AspectRatio] this output is expected to record in on the given [cameraInfo],
+   * or `null` if the [cameraInfo] supports none of its Qualities.
+   *
+   * A [Recorder] without an aspect ratio records each [Quality] in its encoder profile's size.
+   * That is 16:9 for HD and above, and 720x480 or 640x480 for SD, which 4:3 is closest to.
+   */
+  fun getExpectedAspectRatio(
+    cameraInfo: CameraInfo,
+    videoDynamicRange: TargetDynamicRange?,
+  ): Int? {
+    val aspectRatio = videoOutput.aspectRatio
+    if (aspectRatio != AspectRatio.RATIO_DEFAULT) {
+      return aspectRatio
+    }
+    val dynamicRange = videoDynamicRange?.toDynamicRange() ?: DynamicRange.SDR
+    val supportedQualities = Recorder.getVideoCapabilities(cameraInfo, videoCapabilitiesSource).getSupportedQualities(dynamicRange)
+    // The QualitySelector records in the first Quality that is supported.
+    val quality = options.targetResolution.toSortedQualities().firstOrNull { supportedQualities.contains(it) } ?: return null
+    return if (quality == Quality.SD) AspectRatio.RATIO_4_3 else AspectRatio.RATIO_16_9
   }
 
   override fun createUseCase(

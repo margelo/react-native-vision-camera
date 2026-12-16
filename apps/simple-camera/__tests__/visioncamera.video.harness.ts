@@ -655,6 +655,52 @@ describe('VisionCamera - Video', () => {
     }
   })
 
+  // The Preview has to show what the video output records. On Android every
+  // CameraX use case picks its own size, so a 4:3 Preview next to a 16:9
+  // recording shows a different field of view than the recorded file.
+  for (const targetResolution of [
+    CommonResolutions.FHD_16_9,
+    CommonResolutions.FHD_4_3,
+  ]) {
+    it(`streams the Preview in the aspect ratio of a ${targetResolution.width}x${targetResolution.height} video`, async () => {
+      const session = await VisionCamera.createCameraSession(false)
+      const previewOutput = VisionCamera.createPreviewOutput()
+      const videoOutput = VisionCamera.createVideoOutput({
+        targetResolution,
+        enableAudio: false,
+      })
+      await session.configure([
+        {
+          input: backDevice,
+          outputs: [
+            { output: previewOutput, mirrorMode: 'auto' },
+            { output: videoOutput, mirrorMode: 'auto' },
+          ],
+          constraints: [{ resolutionBias: videoOutput }],
+        },
+      ])
+      await session.start()
+      try {
+        const video = await waitUntil(() => videoOutput.currentResolution, {
+          timeout: 10_000,
+        })
+        const preview = await waitUntil(() => previewOutput.currentResolution, {
+          timeout: 10_000,
+        })
+
+        const videoLongEdge = Math.max(video.width, video.height)
+        const videoShortEdge = Math.min(video.width, video.height)
+        const videoAspectRatio = videoLongEdge / videoShortEdge
+        const previewLongEdge = Math.max(preview.width, preview.height)
+        const previewShortEdge = Math.min(preview.width, preview.height)
+        const previewAspectRatio = previewLongEdge / previewShortEdge
+        expect(previewAspectRatio).toBeCloseTo(videoAspectRatio, 1)
+      } finally {
+        await session.stop()
+      }
+    })
+  }
+
   it('returns supported video codecs on iOS after the output is attached', async (context) => {
     if (Platform.OS !== 'ios') {
       return context.skip('getSupportedVideoCodecs: iOS only')
