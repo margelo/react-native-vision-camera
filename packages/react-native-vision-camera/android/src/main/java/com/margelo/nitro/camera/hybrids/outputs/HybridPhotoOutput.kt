@@ -32,6 +32,7 @@ import com.margelo.nitro.camera.extensions.surfaceRotation
 import com.margelo.nitro.camera.hybrids.instances.HybridPhoto
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import com.margelo.nitro.camera.public.NativeLocation
+import com.margelo.nitro.camera.public.ReusableCameraOutput
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.resolved
 import com.margelo.nitro.image.HybridImage
@@ -44,13 +45,14 @@ import kotlin.math.roundToInt
 class HybridPhotoOutput(
   private val options: PhotoOutputOptions,
 ) : HybridCameraPhotoOutputSpec(),
-  NativeCameraOutput {
+  ReusableCameraOutput {
   override val mediaType: MediaType = MediaType.VIDEO
   override var outputOrientation: CameraOrientation = CameraOrientation.UP
     set(value) {
       field = value
       imageCapture?.targetRotation = value.surfaceRotation
     }
+  override val currentUseCase get() = imageCapture
   override val currentResolution: Size?
     get() = imageCapture?.resolutionInfo?.resolution?.toSize()
 

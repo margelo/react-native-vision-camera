@@ -9,8 +9,9 @@ import com.margelo.nitro.camera.extensions.reason
 import java.io.Closeable
 
 class ActiveCameraSessionSingle(
-  private val camera: Camera,
+  val camera: Camera,
   private val listener: ActiveCameraSession.LifecycleListener,
+  val config: CameraSessionConfig? = null,
 ) : ActiveCameraSession,
   Closeable {
   companion object {

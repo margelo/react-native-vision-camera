@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
  */
 class CustomLifecycle(
   private val context: ReactApplicationContext,
+  @Volatile private var isActive: Boolean = false,
 ) : LifecycleEventListener,
   LifecycleOwner {
   companion object {
@@ -28,8 +29,6 @@ class CustomLifecycle(
 
   private val lifecycleRegistry = LifecycleRegistry(this)
   private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-  @Volatile private var isActive: Boolean = false
 
   @Volatile private var isDestroyed = false
 
@@ -48,6 +47,12 @@ class CustomLifecycle(
     withContext(Dispatchers.Main.immediate) {
       updateLifecycle()
     }
+  }
+
+  @UiThread
+  fun recreate(): CustomLifecycle {
+    destroy()
+    return CustomLifecycle(context, isActive)
   }
 
   @UiThread

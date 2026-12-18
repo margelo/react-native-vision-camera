@@ -28,6 +28,7 @@ import com.margelo.nitro.camera.extensions.toQualitySelector
 import com.margelo.nitro.camera.hybrids.recording.HybridVideoRecorder
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import com.margelo.nitro.camera.public.NativeLocation
+import com.margelo.nitro.camera.public.ReusableCameraOutput
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.resolved
 import java.io.File
@@ -35,13 +36,14 @@ import java.io.File
 class HybridVideoOutput(
   private val options: VideoOutputOptions,
 ) : HybridCameraVideoOutputSpec(),
-  NativeCameraOutput {
+  ReusableCameraOutput {
   override val mediaType: MediaType = MediaType.VIDEO
   override var outputOrientation: CameraOrientation = CameraOrientation.UP
     set(value) {
       field = value
       videoCapture?.targetRotation = value.surfaceRotation
     }
+  override val currentUseCase get() = videoCapture
   override val currentResolution: Size?
     get() = videoCapture?.resolutionInfo?.resolution?.toSize()
 

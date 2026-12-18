@@ -2,11 +2,13 @@ package com.margelo.nitro.camera.session
 
 import androidx.camera.core.Camera
 import androidx.camera.core.ConcurrentCamera
+import androidx.camera.core.UseCase
 import java.io.Closeable
 
 class ActiveCameraSessionMulti(
   private val camera: ConcurrentCamera,
   private val listener: ActiveCameraSession.LifecycleListener,
+  val useCases: List<UseCase>,
 ) : ActiveCameraSession,
   ActiveCameraSession.LifecycleListener,
   Closeable {

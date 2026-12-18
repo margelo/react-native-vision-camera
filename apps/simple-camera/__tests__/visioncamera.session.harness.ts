@@ -6,9 +6,13 @@ import {
   expect,
   fn,
   it,
+  waitUntil,
 } from 'react-native-harness'
 import type {
   CameraDeviceFactory,
+  CameraSessionConnection,
+  Recorder,
+  RecordingFinishedReason,
   TargetCameraPosition,
 } from 'react-native-vision-camera'
 import { CommonResolutions, VisionCamera } from 'react-native-vision-camera'
@@ -334,7 +338,44 @@ describe('VisionCamera - Session', () => {
     }
   })
 
-  it('reconfigures a running session with a new output set', async () => {
+  it('keeps a non-persistent recording running when configured with the same outputs', async () => {
+    const session = await VisionCamera.createCameraSession(false)
+    const videoOutput = VisionCamera.createVideoOutput({
+      targetResolution: CommonResolutions.HD_16_9,
+      enableAudio: false,
+      enablePersistentRecorder: false,
+    })
+    const connection: CameraSessionConnection = {
+      input: 'back',
+      outputs: [{ output: videoOutput, mirrorMode: 'auto' }],
+      constraints: [],
+    }
+
+    await session.configure([connection])
+    await session.start()
+    let recorder: Recorder | undefined
+    try {
+      recorder = await videoOutput.createRecorder({ maxDuration: 1 })
+      const finished = deferred<RecordingFinishedReason>()
+      await recorder.startRecording(
+        (_path, reason) => finished.resolve(reason),
+        finished.reject,
+      )
+
+      const onSessionConfigSelected = fn()
+      await session.configure([{ ...connection, onSessionConfigSelected }])
+
+      // Detaching the video output would end the recording early.
+      const reason = await withTimeout(finished.promise, 15_000, 'maxDuration')
+      expect(reason).toBe('max-duration-reached')
+      expect(onSessionConfigSelected).toHaveBeenCalledTimes(1)
+    } finally {
+      if (recorder?.isRecording) await recorder.cancelRecording()
+      await session.stop()
+    }
+  })
+
+  it('adds and removes a video output while keeping the photo output connected', async () => {
     const device = factory.getDefaultCamera('back')
     assert.exists(device, 'no back camera')
 
@@ -346,13 +387,12 @@ describe('VisionCamera - Session', () => {
       qualityPrioritization: 'balanced',
     })
 
-    await session.configure([
-      {
-        input: device,
-        outputs: [{ output: photoOutput, mirrorMode: 'auto' }],
-        constraints: [],
-      },
-    ])
+    const photoOnly: CameraSessionConnection = {
+      input: device,
+      outputs: [{ output: photoOutput, mirrorMode: 'auto' }],
+      constraints: [],
+    }
+    await session.configure([photoOnly])
     await session.start()
 
     const videoOutput = VisionCamera.createVideoOutput({
@@ -360,19 +400,74 @@ describe('VisionCamera - Session', () => {
       enableAudio: false,
     })
 
-    const controllers = await session.configure([
-      {
-        input: device,
-        outputs: [
-          { output: photoOutput, mirrorMode: 'auto' },
-          { output: videoOutput, mirrorMode: 'auto' },
-        ],
-        constraints: [],
-      },
-    ])
-    expect(controllers).toHaveLength(1)
+    try {
+      const controllers = await session.configure([
+        {
+          ...photoOnly,
+          outputs: [
+            ...photoOnly.outputs,
+            { output: videoOutput, mirrorMode: 'auto' },
+          ],
+        },
+      ])
+      expect(controllers).toHaveLength(1)
+      await waitUntil(() => videoOutput.currentResolution, { timeout: 10_000 })
 
-    await session.stop()
+      await session.configure([photoOnly])
+      expect(videoOutput.currentResolution).toBeUndefined()
+      const photo = await photoOutput.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      )
+      expect(photo.width).toBeGreaterThan(0)
+      photo.dispose()
+    } finally {
+      await session.stop()
+    }
+  })
+
+  it('keeps a session configured when a second session is cleared', async () => {
+    const first = await VisionCamera.createCameraSession(false)
+    const second = await VisionCamera.createCameraSession(false)
+    const options = {
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    } as const
+    const photo = VisionCamera.createPhotoOutput(options)
+    const other = VisionCamera.createPhotoOutput(options)
+
+    try {
+      await first.configure([
+        {
+          input: 'back',
+          outputs: [{ output: photo, mirrorMode: 'auto' }],
+          constraints: [],
+        },
+      ])
+      await second.configure([
+        {
+          input: 'back',
+          outputs: [{ output: other, mirrorMode: 'auto' }],
+          constraints: [{ fps: 30 }],
+        },
+      ])
+      await second.configure([])
+
+      // Starting the first session should work without configuring it again.
+      await first.start()
+      const image = await photo.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      )
+      expect(image.width).toBeGreaterThan(0)
+      image.dispose()
+    } finally {
+      await first.stop()
+      await second.stop()
+      await first.configure([])
+    }
   })
 
   it('supports a multi-cam session when the platform allows it', async (context) => {
