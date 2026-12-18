@@ -17,6 +17,7 @@ import com.margelo.nitro.camera.location.extensions.toPriority
 import com.margelo.nitro.core.Promise
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.CopyOnWriteArrayList
 
 class HybridLocationManager(
   private val options: LocationManagerOptions,
@@ -24,10 +25,15 @@ class HybridLocationManager(
   private val context: ReactApplicationContext
     get() = NitroModules.applicationContext ?: throw Error("No Context available!")
   private val manager = LocationServices.getFusedLocationProviderClient(context)
-  private val uiScope = CoroutineScope(Dispatchers.Main.immediate)
+
+  // React Native clears its permission listener after the callback returns.
+  // Queue the coarse request so it doesn't lose its listener when fine is denied.
+  private val uiScope = CoroutineScope(Dispatchers.Main)
+
+  @Volatile
   override var lastKnownLocation: HybridLocationSpec? = null
     private set
-  private val listeners = arrayListOf<(HybridLocationSpec) -> Unit>()
+  private val listeners = CopyOnWriteArrayList<(HybridLocationSpec) -> Unit>()
   override val locationPermissionStatus: PermissionStatus
     get() {
       val fineStatus = mapPermissionStatus(Manifest.permission.ACCESS_FINE_LOCATION)
