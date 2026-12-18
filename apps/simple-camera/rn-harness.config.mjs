@@ -117,7 +117,7 @@ const config = {
   detectNativeCrashes: true,
   resetEnvironmentBetweenTestFiles: true,
   forwardClientLogs: true,
-  permissions: true,
+  permissions: process.env.HARNESS_ANDROID_DENY_LOCATION !== 'true',
 }
 
 export default config

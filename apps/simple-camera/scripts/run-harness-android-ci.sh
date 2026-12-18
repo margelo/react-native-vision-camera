@@ -13,6 +13,9 @@ adb wait-for-device
 echo "Installing APK from ${APP_APK_PATH}..."
 adb install -r "${APP_APK_PATH}"
 
+echo "Testing the fallback from fine to coarse location..."
+timeout --foreground --kill-after=30s "${HARNESS_TIMEOUT_SECONDS}" bash scripts/test-android-location-permissions.sh
+
 echo "Checking app startup..."
 adb logcat -c || true
 adb shell am force-stop "${BUNDLE_ID}" || true
