@@ -43,6 +43,21 @@ fi
 
 adb shell am force-stop "${BUNDLE_ID}" || true
 
+# Run before Harness grants permissions on the fresh emulator. Android returns
+# both denials through ReactActivity without showing a dialog.
+echo "Testing the fallback from fine to coarse location..."
+(
+  location_permission_flags() {
+    for permission in android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION; do
+      adb shell pm "$1" "${BUNDLE_ID}" "${permission}" user-fixed
+    done
+  }
+  trap 'location_permission_flags clear-permission-flags' EXIT
+  location_permission_flags set-permission-flags
+  HARNESS_ANDROID_DENY_LOCATION=true \
+    timeout --foreground --kill-after=30s "${HARNESS_TIMEOUT_SECONDS}" bun run test:harness:android
+)
+
 echo "Running harness tests (hard timeout: ${HARNESS_TIMEOUT_SECONDS}s)..."
 set +e
 timeout --foreground --kill-after=30s "${HARNESS_TIMEOUT_SECONDS}" bun run test:harness:android
