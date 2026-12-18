@@ -27,15 +27,22 @@ phases:
 
         cd apps/simple-camera
 
-        HARNESS_ANDROID_DEVICE_MANUFACTURER="$MANUFACTURER" \
-          HARNESS_ANDROID_DEVICE_MODEL="$MODEL" \
-          CI=true \
-          FORCE_COLOR=1 \
-          JEST_JUNIT_OUTPUT_FILE="$HARNESS_JUNIT" \
-          ~/.bun/bin/bun run test:harness:android -- \
+        export PATH="$HOME/.bun/bin:$PATH"
+        export HARNESS_ANDROID_DEVICE_MANUFACTURER="$MANUFACTURER"
+        export HARNESS_ANDROID_DEVICE_MODEL="$MODEL"
+        export CI=true FORCE_COLOR=1
+
+        JEST_JUNIT_OUTPUT_FILE="$HARNESS_ARTIFACTS/location-permissions.junit.xml" \
+          bash scripts/test-android-location-permissions.sh -- \
             --reporters=default \
             --reporters=jest-junit \
             --verbose 2>&1 | tee "$HARNESS_LOG"
+
+        JEST_JUNIT_OUTPUT_FILE="$HARNESS_JUNIT" \
+          bun run test:harness:android -- \
+            --reporters=default \
+            --reporters=jest-junit \
+            --verbose 2>&1 | tee -a "$HARNESS_LOG"
 
 artifacts:
   - $WORKING_DIRECTORY

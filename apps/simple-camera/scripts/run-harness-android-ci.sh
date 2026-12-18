@@ -13,6 +13,9 @@ adb wait-for-device
 echo "Installing APK from ${APP_APK_PATH}..."
 adb install -r "${APP_APK_PATH}"
 
+echo "Testing the fallback from fine to coarse location..."
+timeout --foreground --kill-after=30s "${HARNESS_TIMEOUT_SECONDS}" bash scripts/test-android-location-permissions.sh
+
 echo "Checking app startup..."
 adb logcat -c || true
 adb shell am force-stop "${BUNDLE_ID}" || true
@@ -42,21 +45,6 @@ if ! adb shell pidof "${BUNDLE_ID}" | tr -d '\r' | grep -Eq '[0-9]+'; then
 fi
 
 adb shell am force-stop "${BUNDLE_ID}" || true
-
-# Run before Harness grants permissions on the fresh emulator. Android returns
-# both denials through ReactActivity without showing a dialog.
-echo "Testing the fallback from fine to coarse location..."
-(
-  location_permission_flags() {
-    for permission in android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION; do
-      adb shell pm "$1" "${BUNDLE_ID}" "${permission}" user-fixed
-    done
-  }
-  trap 'location_permission_flags clear-permission-flags' EXIT
-  location_permission_flags set-permission-flags
-  HARNESS_ANDROID_DENY_LOCATION=true \
-    timeout --foreground --kill-after=30s "${HARNESS_TIMEOUT_SECONDS}" bun run test:harness:android
-)
 
 echo "Running harness tests (hard timeout: ${HARNESS_TIMEOUT_SECONDS}s)..."
 set +e
