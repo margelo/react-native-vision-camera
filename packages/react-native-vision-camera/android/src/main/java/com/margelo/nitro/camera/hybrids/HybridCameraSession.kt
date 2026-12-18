@@ -37,7 +37,7 @@ class HybridCameraSession(
   ActiveCameraSession.LifecycleListener {
   private val context: ReactApplicationContext
     get() = NitroModules.applicationContext ?: throw Error("No Context!")
-  private val lifecycleOwner = CustomLifecycle(context)
+  private var lifecycleOwner = CustomLifecycle(context)
   private val uiScope = CoroutineScope(Dispatchers.Main)
 
   override val isRunning: Boolean
@@ -58,28 +58,20 @@ class HybridCameraSession(
     return Promise.async(uiScope) {
       Log.i(TAG, "Reconfiguring CameraSession with ${connections.size} connection(s)...")
 
-      // TODO: Cache previous UseCases and deep-compare their equality - if nothing was re-created after our configure we
-      //       could avoid unbindAll() + bindToLifecycle() calls.
-      //       I think SessionConfig can be rebound directly for faster switches?
-
-      // 1. Unbind all inputs/outputs
-      cameraProvider.unbindAll()
-      activeSession?.close()
-      activeSession = null
-
-      // 2. Build up Camera depending on connections count
       when (connections.size) {
         0 -> {
-          // No Cameras - done :)
+          unbindSession()
           return@async emptyArray()
         }
         1 -> {
-          // Single Camera Session
           val connection = connections.single()
           val cameraInfo = connection.getCameraInfo(cameraProvider)
-          val outputConfigurations = connection.outputs
-          val config = ConstraintResolver.resolveConstraints(cameraInfo, outputConfigurations, connection.constraints)
-          Log.i(TAG, "Binding use-cases: ${config.sessionConfig.useCases}")
+          // CameraX requires a provider reset to switch out of concurrent mode.
+          if (activeSession is ActiveCameraSessionMulti) unbindSession()
+          if (cameraProvider.isConcurrentCameraModeOn) cameraProvider.unbindAll()
+
+          val current = (activeSession as? ActiveCameraSessionSingle)?.takeIf { it.config?.isBound(cameraProvider) == true }
+          val config = ConstraintResolver.resolveConstraints(cameraInfo, connection.outputs, connection.constraints, current?.config)
 
           if (connection.onSessionConfigSelected != null) {
             // Notify JS callback that we resolved the constraints to a specific `config`
@@ -87,10 +79,18 @@ class HybridCameraSession(
             connection.onSessionConfigSelected(hybridConfig)
           }
 
-          val camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraInfo.cameraSelector, config.sessionConfig)
-          // Notify outputs that their use-cases are now attached to the Camera
-          config.preparedUseCases.forEach { it.notifyAttached() }
-          activeSession = ActiveCameraSessionSingle(camera, this)
+          val camera =
+            if (current != null && config === current.config) {
+              // Even binding the exact same SessionConfig detaches the running use cases.
+              current.camera
+            } else {
+              Log.i(TAG, "Binding use-cases: ${config.sessionConfig.useCases}")
+              val camera = bind { config.bind(cameraProvider, lifecycleOwner, current) }
+              activeSession?.close()
+              activeSession = ActiveCameraSessionSingle(camera, this, config)
+              config.notifyAttached()
+              camera
+            }
           applyInitialConfig(camera, connection.initialZoom, connection.initialExposureBias)
           val controller = HybridCameraController(camera)
           return@async arrayOf(controller)
@@ -121,10 +121,14 @@ class HybridCameraSession(
               )
             }
           Log.i(TAG, "Binding configs: ${configs.joinToString { it.useCaseGroup.useCases.joinToString { it.name } }}")
-          val concurrentCamera = cameraProvider.bindToLifecycle(configs)
+          // Concurrent CameraX sessions use UseCaseGroups and require a provider reset.
+          activeSession?.close()
+          activeSession = null
+          cameraProvider.unbindAll()
+          val concurrentCamera = bind { cameraProvider.bindToLifecycle(configs) }
+          activeSession = ActiveCameraSessionMulti(concurrentCamera, this, allPreparedUseCases.map { it.useCase })
           // Notify all outputs that their use-cases are now attached to the Camera
           allPreparedUseCases.forEach { it.notifyAttached() }
-          activeSession = ActiveCameraSessionMulti(concurrentCamera, this)
           concurrentCamera.cameras.forEachIndexed { i, camera ->
             val connection = connections[i]
             applyInitialConfig(camera, connection.initialZoom, connection.initialExposureBias)
@@ -151,11 +155,48 @@ class HybridCameraSession(
     super.dispose()
     Log.i(TAG, "Destroying CameraSession...")
     Promise.async(uiScope) {
+      unbindSession()
       lifecycleOwner.destroy()
-      activeSession?.close()
-      cameraProvider.unbindAll()
     }
     DirectByteBufferPool.Shared.clear()
+  }
+
+  @UiThread
+  private inline fun <T> bind(block: () -> T): T {
+    try {
+      return block()
+    } catch (error: Exception) {
+      // CameraX records the binding type before validating the streams. A failed
+      // first bind isn't tracked by the provider, so unbind() can't clear it.
+      activeSession?.close()
+      activeSession = null
+      if (cameraProvider.isConcurrentCameraModeOn) cameraProvider.unbindAll()
+      lifecycleOwner = lifecycleOwner.recreate()
+      throw error
+    }
+  }
+
+  @UiThread
+  private fun unbindSession() {
+    val session = activeSession ?: return
+    activeSession = null
+    session.close()
+    // Another session may have replaced our bindings when switching camera modes.
+    when (session) {
+      is ActiveCameraSessionSingle -> {
+        val config = session.config ?: return
+        if (config.isBound(cameraProvider)) config.unbind(cameraProvider)
+      }
+      is ActiveCameraSessionMulti -> {
+        if (session.useCases.none { cameraProvider.isBound(it) }) return
+        if (cameraProvider.isConcurrentCameraModeOn) {
+          cameraProvider.unbindAll()
+        } else {
+          // Two physical cameras on the same logical camera use a regular UseCaseGroup.
+          cameraProvider.unbind(*session.useCases.toTypedArray())
+        }
+      }
+    }
   }
 
   @UiThread

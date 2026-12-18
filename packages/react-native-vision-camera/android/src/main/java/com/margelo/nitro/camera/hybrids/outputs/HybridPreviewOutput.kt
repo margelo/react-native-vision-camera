@@ -12,10 +12,11 @@ import com.margelo.nitro.camera.extensions.converters.toMirrorMode
 import com.margelo.nitro.camera.extensions.converters.toSize
 import com.margelo.nitro.camera.public.NativeCameraOutput
 import com.margelo.nitro.camera.public.NativePreviewOutput
+import com.margelo.nitro.camera.public.ReusableCameraOutput
 
 class HybridPreviewOutput :
   HybridCameraPreviewOutputSpec(),
-  NativeCameraOutput,
+  ReusableCameraOutput,
   NativePreviewOutput {
   override val mediaType: MediaType = MediaType.VIDEO
   override var outputOrientation: CameraOrientation
@@ -29,6 +30,7 @@ class HybridPreviewOutput :
       val preview = preview ?: return MirrorMode.AUTO
       return MirrorMode.fromMirrorMode(preview.mirrorMode)
     }
+  override val currentUseCase get() = preview
   override val currentResolution: Size?
     get() = preview?.resolutionInfo?.resolution?.toSize()
 

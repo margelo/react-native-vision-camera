@@ -46,7 +46,18 @@ object ConstraintResolver {
     cameraInfo: CameraInfo,
     outputConfigurations: Array<CameraOutputConfiguration>,
     constraints: Array<Constraint>,
+    previous: CameraSessionConfig? = null,
   ): CameraSessionConfig {
+    // CameraX can pin a physical camera ID to a UseCase even after unbinding.
+    val current = previous?.takeIf { it.cameraInfo === cameraInfo }
+    if (current != null &&
+      current.outputs.contentEquals(outputConfigurations) &&
+      current.constraints.contentEquals(constraints) &&
+      outputConfigurations.all { current.reusableUseCase(it) != null }
+    ) {
+      return current
+    }
+
     // Separate FPS from other constraints — FPS is resolved after features.
     val fpsConstraint = constraints.firstNotNullOfOrNull { it.asType<FPSConstraint>() }
     val activeConstraints =
@@ -57,10 +68,14 @@ object ConstraintResolver {
 
     // Pass 1: Resolve features (stab, HDR, etc.) via isSessionConfigSupported.
     // SessionConfig is built WITHOUT FPS — FPS ranges depend on the resolved features.
+    val previousFeatures = current?.resolvedConfig?.copy(fpsRange = null)
     while (true) {
       val config = activeConstraints.toConfig()
       val preparedUseCases =
         outputConfigurations.map { outputConfiguration ->
+          if (config == previousFeatures) {
+            current?.reusableUseCase(outputConfiguration)?.let { return@map it }
+          }
           val output =
             outputConfiguration.output as? NativeCameraOutput
               ?: throw Error("The given `output` (${outputConfiguration.output}) is not of type `NativeCameraOutput`!")
@@ -71,7 +86,7 @@ object ConstraintResolver {
           .Builder(preparedUseCases.map { it.useCase })
           .build()
 
-      if (cameraInfo.isSessionConfigSupported(sessionConfig) || activeConstraints.isEmpty()) {
+      if (activeConstraints.isEmpty() || cameraInfo.isSessionConfigSupported(sessionConfig)) {
         // Pass 2: Resolve FPS against the validated use-case combination.
         val resolvedFPSRange = fpsConstraint?.resolveFPSRange(cameraInfo, sessionConfig)
         val finalConfig = config.copy(fpsRange = resolvedFPSRange)
@@ -85,7 +100,7 @@ object ConstraintResolver {
             sessionConfig
           }
         Log.i(TAG, "Resolved constraints to: $finalConfig")
-        return CameraSessionConfig(finalSessionConfig, preparedUseCases, finalConfig)
+        return CameraSessionConfig(cameraInfo, outputConfigurations, constraints, finalSessionConfig, preparedUseCases, finalConfig)
       }
 
       // Downgrade the lowest-priority (last) constraint

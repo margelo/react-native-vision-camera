@@ -20,6 +20,7 @@ import com.margelo.nitro.camera.extensions.surfaceRotation
 import com.margelo.nitro.camera.hybrids.HybridNativeThread
 import com.margelo.nitro.camera.hybrids.instances.HybridDepthFrame
 import com.margelo.nitro.camera.public.NativeCameraOutput
+import com.margelo.nitro.camera.public.ReusableCameraOutput
 import com.margelo.nitro.camera.utils.DepthImageReaderProxy
 import com.margelo.nitro.camera.utils.IdentifiableExecutor
 
@@ -27,7 +28,7 @@ import com.margelo.nitro.camera.utils.IdentifiableExecutor
 class HybridDepthFrameOutput(
   private val options: DepthFrameOutputOptions,
 ) : HybridCameraDepthFrameOutputSpec(),
-  NativeCameraOutput {
+  ReusableCameraOutput {
   private val executor = IdentifiableExecutor("com.margelo.camera.depth")
 
   override val mediaType: MediaType = MediaType.DEPTH
@@ -37,6 +38,7 @@ class HybridDepthFrameOutput(
       field = value
       imageAnalysis?.targetRotation = value.surfaceRotation
     }
+  override val currentUseCase get() = imageAnalysis
   override val currentResolution: Size?
     get() = imageAnalysis?.resolutionInfo?.resolution?.toSize()
   override var mirrorMode: MirrorMode = MirrorMode.AUTO

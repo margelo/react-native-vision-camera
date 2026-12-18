@@ -63,3 +63,11 @@ interface NativeCameraOutput {
     config: Config,
   ): PreparedUseCase
 }
+
+/**
+ * Outputs whose constructor options are immutable and whose mutable properties
+ * are applied to the live use case. Custom outputs can still rebuild on each probe.
+ */
+internal interface ReusableCameraOutput : NativeCameraOutput {
+  val currentUseCase: UseCase?
+}
