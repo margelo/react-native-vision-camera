@@ -2,8 +2,6 @@ package com.margelo.nitro.camera.location
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
 import com.facebook.react.bridge.ReactApplicationContext
@@ -18,8 +16,8 @@ import com.margelo.nitro.camera.location.extensions.await
 import com.margelo.nitro.camera.location.extensions.toPriority
 import com.margelo.nitro.core.Promise
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.CopyOnWriteArrayList
 
 class HybridLocationManager(
   private val options: LocationManagerOptions,
@@ -27,11 +25,15 @@ class HybridLocationManager(
   private val context: ReactApplicationContext
     get() = NitroModules.applicationContext ?: throw Error("No Context available!")
   private val manager = LocationServices.getFusedLocationProviderClient(context)
-  private val looper: Looper
-  private val scope: CoroutineScope
+
+  // React Native clears its permission listener after the callback returns.
+  // Queue the coarse request so it doesn't lose its listener when fine is denied.
+  private val uiScope = CoroutineScope(Dispatchers.Main)
+
+  @Volatile
   override var lastKnownLocation: HybridLocationSpec? = null
     private set
-  private val listeners = arrayListOf<(HybridLocationSpec) -> Unit>()
+  private val listeners = CopyOnWriteArrayList<(HybridLocationSpec) -> Unit>()
   override val locationPermissionStatus: PermissionStatus
     get() {
       val fineStatus = mapPermissionStatus(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -60,16 +62,8 @@ class HybridLocationManager(
       }
     }
 
-  init {
-    val thread = HandlerThread("Location").apply { start() }
-    val handler = Handler(thread.looper)
-    val dispatcher = handler.asCoroutineDispatcher()
-    looper = handler.looper
-    scope = CoroutineScope(SupervisorJob() + dispatcher)
-  }
-
   override fun requestLocationPermission(): Promise<Boolean> {
-    return Promise.async(scope) {
+    return Promise.async(uiScope) {
       if (locationPermissionStatus == PermissionStatus.AUTHORIZED) {
         return@async true
       }
@@ -102,7 +96,7 @@ class HybridLocationManager(
 
   @SuppressLint("MissingPermission")
   override fun startUpdating(): Promise<Unit> {
-    return Promise.async(scope) {
+    return Promise.async(uiScope) {
       val priority = options.accuracy.toPriority()
       // Add a listener to fire when location changes
       val request =
@@ -111,13 +105,13 @@ class HybridLocationManager(
           .setMinUpdateDistanceMeters(options.distanceFilter.toFloat())
           .build()
       manager
-        .requestLocationUpdates(request, locationListener, looper)
+        .requestLocationUpdates(request, locationListener, Looper.getMainLooper())
         .await()
     }
   }
 
   override fun stopUpdating(): Promise<Unit> {
-    return Promise.async {
+    return Promise.async(uiScope) {
       manager
         .removeLocationUpdates(locationListener)
         .await()
