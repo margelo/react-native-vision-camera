@@ -8,7 +8,10 @@ import {
   it,
 } from 'react-native-harness'
 import type {
+  CameraDevice,
   CameraDeviceFactory,
+  CameraPhotoOutput,
+  CameraSession,
   TargetCameraPosition,
 } from 'react-native-vision-camera'
 import { CommonResolutions, VisionCamera } from 'react-native-vision-camera'
@@ -510,6 +513,108 @@ describe('VisionCamera - Session', () => {
     photo.dispose()
 
     await newerSession.stop()
+  })
+
+  function getConcurrentDevices() {
+    if (Platform.OS !== 'android' || !VisionCamera.supportsMultiCamSessions) {
+      return undefined
+    }
+    return factory.supportedMultiCamDeviceCombinations.find(
+      (devices) => devices.length === 2,
+    )
+  }
+
+  async function configurePhotos(
+    session: CameraSession,
+    devices: CameraDevice[],
+  ) {
+    const connections = devices.map((input) => ({
+      input,
+      outputs: [
+        {
+          output: VisionCamera.createPhotoOutput({
+            targetResolution: CommonResolutions.HD_4_3,
+            containerFormat: 'jpeg',
+            quality: 0.8,
+            qualityPrioritization: 'balanced',
+          }),
+          mirrorMode: 'auto' as const,
+        },
+      ],
+      constraints: [],
+    }))
+    await session.configure(connections)
+    const output = connections[0]?.outputs[0]?.output
+    assert.exists(output)
+    return output
+  }
+
+  async function startSession(session: CameraSession) {
+    const started = deferred()
+    const sub = session.addOnStartedListener(started.resolve)
+    const errorSub = session.addOnErrorListener(started.reject)
+    try {
+      await session.start()
+      await withTimeout(started.promise, 15_000, 'session start after switch')
+    } finally {
+      sub.remove()
+      errorSub.remove()
+    }
+  }
+
+  async function capturePhoto(output: CameraPhotoOutput) {
+    const photo = await withTimeout(
+      output.capturePhoto({ flashMode: 'off', enableShutterSound: false }, {}),
+      10_000,
+      'photo after switch',
+    )
+    try {
+      expect(photo.width).toBeGreaterThan(0)
+    } finally {
+      photo.dispose()
+    }
+  }
+
+  it('clears a stale single-camera session while multi-cam is running', async (context) => {
+    const devices = getConcurrentDevices()
+    if (!devices) return context.skip('requires Android concurrent cameras')
+    const [device] = devices
+    assert.exists(device)
+    const single = await VisionCamera.createCameraSession(false)
+    const multi = await VisionCamera.createCameraSession(true)
+    try {
+      await configurePhotos(single, [device])
+      const output = await configurePhotos(multi, devices)
+      await startSession(multi)
+      await single.configure([])
+      await capturePhoto(output)
+    } finally {
+      await multi.configure([])
+      multi.dispose()
+      single.dispose()
+    }
+  })
+
+  it('starts a single camera after disposing multi-cam directly', async (context) => {
+    const devices = getConcurrentDevices()
+    if (!devices) return context.skip('requires Android concurrent cameras')
+    const [device] = devices
+    assert.exists(device)
+    const multi = await VisionCamera.createCameraSession(true)
+    try {
+      await configurePhotos(multi, devices)
+      await startSession(multi)
+    } finally {
+      multi.dispose()
+    }
+    const single = await VisionCamera.createCameraSession(false)
+    try {
+      const output = await configurePhotos(single, [device])
+      await startSession(single)
+      await capturePhoto(output)
+    } finally {
+      single.dispose()
+    }
   })
 
   it('supports a multi-cam session when the platform allows it', async (context) => {

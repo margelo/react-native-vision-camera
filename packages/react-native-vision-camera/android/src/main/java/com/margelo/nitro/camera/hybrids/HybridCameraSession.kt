@@ -162,16 +162,18 @@ class HybridCameraSession(
     super.dispose()
     Log.i(TAG, "Destroying CameraSession...")
     Promise.async(uiScope) {
+      unbindOwnUseCases()
       lifecycleOwner.destroy()
       activeSession?.close()
-      unbindOwnUseCases()
     }
     DirectByteBufferPool.Shared.clear()
   }
 
   @UiThread
   private fun unbindOwnUseCases() {
-    boundSessionConfig?.let { cameraProvider.unbind(it) }
+    boundSessionConfig?.let { config ->
+      if (cameraProvider.isBound(config)) cameraProvider.unbind(config)
+    }
     boundSessionConfig = null
     // Concurrent cameras can only be unbound all at once, and only while they are still ours.
     if (boundUseCases.any { cameraProvider.isBound(it) }) {
