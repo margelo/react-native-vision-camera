@@ -575,6 +575,58 @@ describe('VisionCamera - Session', () => {
     }
   }
 
+  it('resumes the original photo output after a multi-cam session closes', async (context) => {
+    const devices = getConcurrentDevices()
+    if (!devices) return context.skip('requires Android concurrent cameras')
+    const [device] = devices
+    assert.exists(device)
+    const single = await VisionCamera.createCameraSession(false)
+    try {
+      const output = await configurePhotos(single, [device])
+      await startSession(single)
+      await capturePhoto(output)
+      await single.stop()
+
+      const multi = await VisionCamera.createCameraSession(true)
+      try {
+        const multiOutput = await configurePhotos(multi, devices)
+        await startSession(multi)
+        await capturePhoto(multiOutput)
+        await multi.stop()
+        await multi.configure([])
+      } finally {
+        multi.dispose()
+      }
+
+      await startSession(single)
+      await capturePhoto(output)
+    } finally {
+      single.dispose()
+    }
+  })
+
+  it('captures with the same output after switching lenses on a running session', async (context) => {
+    if (Platform.OS !== 'android') return context.skip('requires Android')
+    const back = factory.getDefaultCamera('back')
+    const front = factory.getDefaultCamera('front')
+    if (!back || !front) return context.skip('requires front and back cameras')
+    const session = await VisionCamera.createCameraSession(false)
+    try {
+      const output = await configurePhotos(session, [back])
+      await startSession(session)
+      await capturePhoto(output)
+      for (const input of [front, back]) {
+        const [controller] = await session.configure([
+          { input, outputs: [{ output, mirrorMode: 'auto' }], constraints: [] },
+        ])
+        expect(controller?.device.id).toBe(input.id)
+        await capturePhoto(output)
+      }
+    } finally {
+      session.dispose()
+    }
+  })
+
   it('clears a stale single-camera session while multi-cam is running', async (context) => {
     const devices = getConcurrentDevices()
     if (!devices) return context.skip('requires Android concurrent cameras')
