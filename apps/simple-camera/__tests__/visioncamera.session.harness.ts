@@ -8,7 +8,10 @@ import {
   it,
 } from 'react-native-harness'
 import type {
+  CameraDevice,
   CameraDeviceFactory,
+  CameraPhotoOutput,
+  CameraSession,
   TargetCameraPosition,
 } from 'react-native-vision-camera'
 import { CommonResolutions, VisionCamera } from 'react-native-vision-camera'
@@ -373,6 +376,297 @@ describe('VisionCamera - Session', () => {
     expect(controllers).toHaveLength(1)
 
     await session.stop()
+  })
+
+  it('keeps a stopped session bound when another session is configured and cleared', async () => {
+    const backDevice = factory.getDefaultCamera('back')
+    assert.exists(backDevice, 'no back camera')
+
+    const sessionA = await VisionCamera.createCameraSession(false)
+    const photoOutputA = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    await sessionA.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: photoOutputA, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    const startedA = deferred()
+    const startSubA = sessionA.addOnStartedListener(startedA.resolve)
+    await sessionA.start()
+    await withTimeout(startedA.promise, 10_000, 'session A start')
+    startSubA.remove()
+    await sessionA.stop()
+
+    // A second session on the same camera, set up and torn down the way a
+    // second <Camera> mounting and unmounting does.
+    const sessionB = await VisionCamera.createCameraSession(false)
+    const photoOutputB = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    await sessionB.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: photoOutputB, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    const startedB = deferred()
+    const startSubB = sessionB.addOnStartedListener(startedB.resolve)
+    await sessionB.start()
+    await withTimeout(startedB.promise, 10_000, 'session B start')
+    startSubB.remove()
+    await sessionB.stop()
+    await sessionB.configure([])
+
+    // Session A was never reconfigured, so resuming it must work.
+    const restartedA = deferred()
+    const restartSubA = sessionA.addOnStartedListener(restartedA.resolve)
+    await sessionA.start()
+    await withTimeout(restartedA.promise, 10_000, 'session A restart')
+    restartSubA.remove()
+
+    const photo = await withTimeout(
+      photoOutputA.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      ),
+      10_000,
+      'session A capture after session B was cleared',
+    )
+    expect(photo.width).toBeGreaterThan(0)
+    photo.dispose()
+
+    await sessionA.stop()
+  })
+
+  it('keeps a running session bound when an older session is cleared', async () => {
+    const backDevice = factory.getDefaultCamera('back')
+    assert.exists(backDevice, 'no back camera')
+
+    const olderSession = await VisionCamera.createCameraSession(false)
+    const olderPhotoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    await olderSession.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: olderPhotoOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    const olderStarted = deferred()
+    const olderStartSub = olderSession.addOnStartedListener(
+      olderStarted.resolve,
+    )
+    await olderSession.start()
+    await withTimeout(olderStarted.promise, 10_000, 'older session start')
+    olderStartSub.remove()
+
+    // A replacement <Camera> can configure its session before the one it
+    // replaces is torn down.
+    const newerSession = await VisionCamera.createCameraSession(false)
+    const newerPhotoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    await newerSession.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: newerPhotoOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    const newerStarted = deferred()
+    const newerStartSub = newerSession.addOnStartedListener(
+      newerStarted.resolve,
+    )
+    await newerSession.start()
+    await withTimeout(newerStarted.promise, 10_000, 'newer session start')
+    newerStartSub.remove()
+
+    await olderSession.stop()
+    await olderSession.configure([])
+
+    const photo = await withTimeout(
+      newerPhotoOutput.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      ),
+      10_000,
+      'newer session capture after the older session was cleared',
+    )
+    expect(photo.width).toBeGreaterThan(0)
+    photo.dispose()
+
+    await newerSession.stop()
+  })
+
+  function getConcurrentDevices() {
+    if (Platform.OS !== 'android' || !VisionCamera.supportsMultiCamSessions) {
+      return undefined
+    }
+    return factory.supportedMultiCamDeviceCombinations.find(
+      (devices) => devices.length === 2,
+    )
+  }
+
+  async function configurePhotos(
+    session: CameraSession,
+    devices: CameraDevice[],
+  ) {
+    const connections = devices.map((input) => ({
+      input,
+      outputs: [
+        {
+          output: VisionCamera.createPhotoOutput({
+            targetResolution: CommonResolutions.HD_4_3,
+            containerFormat: 'jpeg',
+            quality: 0.8,
+            qualityPrioritization: 'balanced',
+          }),
+          mirrorMode: 'auto' as const,
+        },
+      ],
+      constraints: [],
+    }))
+    await session.configure(connections)
+    const output = connections[0]?.outputs[0]?.output
+    assert.exists(output)
+    return output
+  }
+
+  async function startSession(session: CameraSession) {
+    const started = deferred()
+    const sub = session.addOnStartedListener(started.resolve)
+    const errorSub = session.addOnErrorListener(started.reject)
+    try {
+      await session.start()
+      await withTimeout(started.promise, 15_000, 'session start after switch')
+    } finally {
+      sub.remove()
+      errorSub.remove()
+    }
+  }
+
+  async function capturePhoto(output: CameraPhotoOutput) {
+    const photo = await withTimeout(
+      output.capturePhoto({ flashMode: 'off', enableShutterSound: false }, {}),
+      10_000,
+      'photo after switch',
+    )
+    try {
+      expect(photo.width).toBeGreaterThan(0)
+    } finally {
+      photo.dispose()
+    }
+  }
+
+  it('resumes the original photo output after a multi-cam session closes', async (context) => {
+    const devices = getConcurrentDevices()
+    if (!devices) return context.skip('requires Android concurrent cameras')
+    const [device] = devices
+    assert.exists(device)
+    const single = await VisionCamera.createCameraSession(false)
+    try {
+      const output = await configurePhotos(single, [device])
+      await startSession(single)
+      await capturePhoto(output)
+      await single.stop()
+
+      const multi = await VisionCamera.createCameraSession(true)
+      try {
+        const multiOutput = await configurePhotos(multi, devices)
+        await startSession(multi)
+        await capturePhoto(multiOutput)
+        await multi.stop()
+        await multi.configure([])
+      } finally {
+        multi.dispose()
+      }
+
+      await startSession(single)
+      await capturePhoto(output)
+    } finally {
+      single.dispose()
+    }
+  })
+
+  it('captures with the same output after switching lenses on a running session', async (context) => {
+    if (Platform.OS !== 'android') return context.skip('requires Android')
+    const back = factory.getDefaultCamera('back')
+    const front = factory.getDefaultCamera('front')
+    if (!back || !front) return context.skip('requires front and back cameras')
+    const session = await VisionCamera.createCameraSession(false)
+    try {
+      const output = await configurePhotos(session, [back])
+      await startSession(session)
+      await capturePhoto(output)
+      for (const input of [front, back]) {
+        const [controller] = await session.configure([
+          { input, outputs: [{ output, mirrorMode: 'auto' }], constraints: [] },
+        ])
+        expect(controller?.device.id).toBe(input.id)
+        await capturePhoto(output)
+      }
+    } finally {
+      session.dispose()
+    }
+  })
+
+  it('clears a stale single-camera session while multi-cam is running', async (context) => {
+    const devices = getConcurrentDevices()
+    if (!devices) return context.skip('requires Android concurrent cameras')
+    const [device] = devices
+    assert.exists(device)
+    const single = await VisionCamera.createCameraSession(false)
+    const multi = await VisionCamera.createCameraSession(true)
+    try {
+      await configurePhotos(single, [device])
+      const output = await configurePhotos(multi, devices)
+      await startSession(multi)
+      await single.configure([])
+      await capturePhoto(output)
+    } finally {
+      await multi.configure([])
+      multi.dispose()
+      single.dispose()
+    }
+  })
+
+  it('starts a single camera after disposing multi-cam directly', async (context) => {
+    const devices = getConcurrentDevices()
+    if (!devices) return context.skip('requires Android concurrent cameras')
+    const [device] = devices
+    assert.exists(device)
+    const multi = await VisionCamera.createCameraSession(true)
+    try {
+      await configurePhotos(multi, devices)
+      await startSession(multi)
+    } finally {
+      multi.dispose()
+    }
+    const single = await VisionCamera.createCameraSession(false)
+    try {
+      const output = await configurePhotos(single, [device])
+      await startSession(single)
+      await capturePhoto(output)
+    } finally {
+      single.dispose()
+    }
   })
 
   it('supports a multi-cam session when the platform allows it', async (context) => {

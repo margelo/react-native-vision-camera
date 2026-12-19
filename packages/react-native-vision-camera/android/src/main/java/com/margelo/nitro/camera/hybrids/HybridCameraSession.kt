@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.util.Log
 import androidx.annotation.UiThread
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
 import androidx.camera.core.ConcurrentCamera
+import androidx.camera.core.SessionConfig
+import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
 import com.facebook.react.bridge.ReactApplicationContext
@@ -44,6 +47,14 @@ class HybridCameraSession(
     get() = activeSession?.isRunning ?: false
 
   private var activeSession: ActiveCameraSession? = null
+
+  private class SingleCameraBinding(
+    val selector: CameraSelector,
+    val config: SessionConfig,
+  )
+
+  private var singleCameraBinding: SingleCameraBinding? = null
+  private var boundUseCases: List<UseCase> = emptyList()
   private var onStartedListeners = arrayListOf<() -> Unit>()
   private var onStoppedListeners = arrayListOf<() -> Unit>()
   private var onErrorListeners = arrayListOf<(Throwable) -> Unit>()
@@ -58,23 +69,13 @@ class HybridCameraSession(
     return Promise.async(uiScope) {
       Log.i(TAG, "Reconfiguring CameraSession with ${connections.size} connection(s)...")
 
-      // TODO: Cache previous UseCases and deep-compare their equality - if nothing was re-created after our configure we
-      //       could avoid unbindAll() + bindToLifecycle() calls.
-      //       I think SessionConfig can be rebound directly for faster switches?
-
-      // 1. Unbind all inputs/outputs
-      cameraProvider.unbindAll()
-      activeSession?.close()
-      activeSession = null
-
-      // 2. Build up Camera depending on connections count
       when (connections.size) {
         0 -> {
-          // No Cameras - done :)
+          unbindOwnUseCases()
           return@async emptyArray()
         }
         1 -> {
-          // Single Camera Session
+          if (boundUseCases.isNotEmpty()) unbindOwnUseCases()
           val connection = connections.single()
           val cameraInfo = connection.getCameraInfo(cameraProvider)
           val outputConfigurations = connection.outputs
@@ -87,10 +88,10 @@ class HybridCameraSession(
             connection.onSessionConfigSelected(hybridConfig)
           }
 
-          val camera = cameraProvider.bindToLifecycle(lifecycleOwner, cameraInfo.cameraSelector, config.sessionConfig)
+          val binding = SingleCameraBinding(cameraInfo.cameraSelector, config.sessionConfig)
+          val camera = bindSingleCamera(binding)
           // Notify outputs that their use-cases are now attached to the Camera
           config.preparedUseCases.forEach { it.notifyAttached() }
-          activeSession = ActiveCameraSessionSingle(camera, this)
           applyInitialConfig(camera, connection.initialZoom, connection.initialExposureBias)
           val controller = HybridCameraController(camera)
           return@async arrayOf(controller)
@@ -121,7 +122,10 @@ class HybridCameraSession(
               )
             }
           Log.i(TAG, "Binding configs: ${configs.joinToString { it.useCaseGroup.useCases.joinToString { it.name } }}")
+          clearSession()
+          cameraProvider.unbindAll()
           val concurrentCamera = cameraProvider.bindToLifecycle(configs)
+          boundUseCases = allPreparedUseCases.map { it.useCase }
           // Notify all outputs that their use-cases are now attached to the Camera
           allPreparedUseCases.forEach { it.notifyAttached() }
           activeSession = ActiveCameraSessionMulti(concurrentCamera, this)
@@ -137,6 +141,9 @@ class HybridCameraSession(
 
   override fun start(): Promise<Unit> {
     return Promise.async(uiScope) {
+      singleCameraBinding?.let { binding ->
+        if (!cameraProvider.isBound(binding.config)) bindSingleCamera(binding)
+      }
       lifecycleOwner.setActive(true)
     }
   }
@@ -151,11 +158,39 @@ class HybridCameraSession(
     super.dispose()
     Log.i(TAG, "Destroying CameraSession...")
     Promise.async(uiScope) {
+      unbindOwnUseCases()
       lifecycleOwner.destroy()
-      activeSession?.close()
-      cameraProvider.unbindAll()
     }
     DirectByteBufferPool.Shared.clear()
+  }
+
+  @UiThread
+  private fun bindSingleCamera(binding: SingleCameraBinding): Camera {
+    val camera = cameraProvider.bindToLifecycle(lifecycleOwner, binding.selector, binding.config)
+    activeSession?.close()
+    singleCameraBinding = binding
+    activeSession = ActiveCameraSessionSingle(camera, this)
+    return camera
+  }
+
+  @UiThread
+  private fun unbindOwnUseCases() {
+    singleCameraBinding?.config?.let { config ->
+      if (cameraProvider.isBound(config)) cameraProvider.unbind(config)
+    }
+    // Concurrent cameras can only be unbound all at once, and only while they are still ours.
+    if (boundUseCases.any { cameraProvider.isBound(it) }) {
+      cameraProvider.unbindAll()
+    }
+    clearSession()
+  }
+
+  @UiThread
+  private fun clearSession() {
+    activeSession?.close()
+    activeSession = null
+    singleCameraBinding = null
+    boundUseCases = emptyList()
   }
 
   @UiThread
