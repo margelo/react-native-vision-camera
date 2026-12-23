@@ -130,6 +130,34 @@ describe('VisionCamera - Video', () => {
     }
   })
 
+  it('applies a custom targetBitRate with a persistent recorder', async () => {
+    const session = await VisionCamera.createCameraSession(false)
+    const videoOutput = VisionCamera.createVideoOutput({
+      targetResolution: CommonResolutions.HD_16_9,
+      enableAudio: false,
+      enablePersistentRecorder: true,
+      targetBitRate: 2_000_000,
+    })
+    await session.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: videoOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    await session.start()
+    const recorder = await videoOutput.createRecorder({})
+    const finished = deferred()
+    try {
+      await recorder.startRecording(() => finished.resolve(), finished.reject)
+      await sleep(1500)
+      await recorder.stopRecording()
+      await withTimeout(finished.promise, 10_000, 'finish')
+    } finally {
+      await session.stop()
+    }
+  })
+
   it('stops automatically when maxDuration is reached', async () => {
     const session = await VisionCamera.createCameraSession(false)
     const videoOutput = VisionCamera.createVideoOutput({
