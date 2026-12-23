@@ -38,7 +38,6 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
     return connection.inputStreamResolution
   }
 
-  // TODO: Support setting custom `targetBitRate`
   init(options: VideoOutputOptions) {
     self.output = AVCaptureVideoDataOutput()
     self.delegate = FrameDelegate()
@@ -132,11 +131,15 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
         delegate: self)
       // 2. Initialize its video track immediately
       guard
-        let videoSettings = self.output.recommendedVideoSettingsForAssetWriter(
+        var videoSettings = self.output.recommendedVideoSettingsForAssetWriter(
           writingTo: self.fileType.toAVFileType())
       else {
         throw RuntimeError.error(
           withMessage: "Cannot initialize Recorder - no available video settings were found!")
+      }
+      if let targetBitRate = self.options.targetBitRate {
+        // 2.1. Override the recommended bit-rate with the user's `targetBitRate`
+        self.applyBitRate(Int(targetBitRate), to: &videoSettings)
       }
       try recorder.initializeVideoTrack(withSettings: videoSettings)
 
@@ -194,6 +197,20 @@ final class HybridCameraVideoFrameOutput: HybridCameraVideoOutputSpec, NativeCam
       return codec
     }
     return .hevc
+  }
+
+  private func applyBitRate(_ bitRate: Int, to videoSettings: inout [String: Any]) {
+    if let codec = videoSettings[AVVideoCodecKey] as? AVVideoCodecType,
+      VideoCodec(avCodec: codec).isRawCodec
+    {
+      logger.error(
+        "Cannot use custom bit-rate when recording in a RAW codec! (\(codec.rawValue)) - ignoring `targetBitRate`.")
+      return
+    }
+    var compressionProperties = videoSettings[AVVideoCompressionPropertiesKey] as? [String: Any] ?? [:]
+    compressionProperties[AVVideoAverageBitRateKey] = bitRate
+    // ..the remaining AVVideoCompressionPropertiesKey values stay as recommended by AVFoundation
+    videoSettings[AVVideoCompressionPropertiesKey] = compressionProperties
   }
 
   private func getMasterClock() throws -> CMClock {
