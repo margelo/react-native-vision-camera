@@ -5,6 +5,10 @@ import { createWorkletRuntimeForThread } from './createWorkletRuntimeForThread'
 
 let listenerId = 62765
 
+// Hermes drops unused closure variables in release builds,
+// so a queued task alone does not keep a runtime reachable.
+const retainedRuntimes = new Set<object>()
+
 /**
  * Creates the default {@linkcode RuntimeThreadProvider} implementation that
  * bridges `react-native-vision-camera` with
@@ -23,6 +27,20 @@ export function createRuntimeThreadProvider(): RuntimeThreadProvider {
     },
     createRuntimeForThread(thread) {
       const runtime = createWorkletRuntimeForThread(thread)
+      // The thread can still run a Frame that calls the removed callback.
+      // This task queues behind the removal and releases `runtime` when it runs.
+      const retainRuntimeUntilThreadDrains = () => {
+        const retained = { runtime }
+        retainedRuntimes.add(retained)
+        try {
+          thread.runOnThread(() => {
+            retainedRuntimes.delete(retained)
+          })
+        } catch {
+          // The thread was disposed. Its output already removed the callback.
+          retainedRuntimes.delete(retained)
+        }
+      }
       return {
         setOnDepthFrameCallback(depthOutput, onDepth) {
           scheduleOnRuntime(runtime, () => {
@@ -44,6 +62,7 @@ export function createRuntimeThreadProvider(): RuntimeThreadProvider {
               depthOutput.setOnDepthFrameCallback(undefined)
             }
           })
+          if (onDepth == null) retainRuntimeUntilThreadDrains()
         },
         setOnFrameCallback(frameOutput, onFrame) {
           scheduleOnRuntime(runtime, () => {
@@ -65,6 +84,7 @@ export function createRuntimeThreadProvider(): RuntimeThreadProvider {
               frameOutput.setOnFrameCallback(undefined)
             }
           })
+          if (onFrame == null) retainRuntimeUntilThreadDrains()
         },
       }
     },
