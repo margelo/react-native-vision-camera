@@ -9,24 +9,39 @@ import Foundation
 import NitroModules
 
 final class HybridCameraSession: HybridCameraSessionSpec {
-  let session: AVCaptureSession
+  // `.workItem` drains autoreleased references after every block, so that a session dropped in
+  // `releaseEmptySession()` deallocates before the next block can add its outputs elsewhere.
   private static let queue: DispatchQueue = DispatchQueue(
     label: "com.margelo.camera.session",
     qos: .userInteractive,
     attributes: [],
-    autoreleaseFrequency: .inherit,
+    autoreleaseFrequency: .workItem,
     target: nil)
 
+  private let enableMultiCam: Bool
+  /// Whether `start()` was called without a later `stop()`. Only used on `Self.queue`.
+  private var shouldRun = false
+  /// Only replaced on `Self.queue`, but read from any Thread - so it's guarded by `sessionLock`.
+  private var currentSession: AVCaptureSession
+  private let sessionLock = NSLock()
+  private var session: AVCaptureSession {
+    sessionLock.lock()
+    defer { sessionLock.unlock() }
+    return currentSession
+  }
+
   init(enableMultiCam: Bool) {
-    if enableMultiCam {
-      self.session = AVCaptureMultiCamSession()
-    } else {
-      self.session = AVCaptureSession()
-    }
+    self.enableMultiCam = enableMultiCam
+    self.currentSession = Self.createSession(enableMultiCam: enableMultiCam)
+    super.init()
+  }
+
+  private static func createSession(enableMultiCam: Bool) -> AVCaptureSession {
+    let session = enableMultiCam ? AVCaptureMultiCamSession() : AVCaptureSession()
     // We manage formats manually via `device.activeFormat`, so opt out of the
     // session's preset-based format selection upfront.
-    self.session.sessionPreset = .inputPriority
-    super.init()
+    session.sessionPreset = .inputPriority
+    return session
   }
 
   var isRunning: Bool {
@@ -64,6 +79,9 @@ final class HybridCameraSession: HybridCameraSessionSpec {
         logger.info(
           "Successfully applied CameraSession configuration for \(connections.count) connection(s)!"
         )
+        if connections.isEmpty {
+          self.releaseEmptySession()
+        }
       }
 
       // Detach all unwanted preview layers before touching inputs/outputs
@@ -213,6 +231,7 @@ final class HybridCameraSession: HybridCameraSessionSpec {
   // pragma MARK: Start/Stop
   func start() -> Promise<Void> {
     return Promise.parallel(Self.queue) {
+      self.shouldRun = true
       if self.session.isRunning {
         return
       }
@@ -222,7 +241,9 @@ final class HybridCameraSession: HybridCameraSessionSpec {
 
   func stop() -> Promise<Void> {
     return Promise.parallel(Self.queue) {
-      if !self.session.isRunning {
+      self.shouldRun = false
+      // An interrupted session is not running, but it resumes by itself unless we stop it.
+      if !self.session.isRunning && !self.session.isInterrupted {
         return
       }
       self.session.stopRunning()
@@ -230,6 +251,48 @@ final class HybridCameraSession: HybridCameraSessionSpec {
   }
 
   // pragma MARK: Helpers
+  /**
+   * Replaces the current (empty) [AVCaptureSession] with a new one if it is stopped, so that the
+   * old one deallocates now instead of whenever the JS Garbage Collector frees this object.
+   *
+   * A stopped session only detaches its removed outputs once it deallocates, and AVFoundation
+   * aborts in `-[AVCaptureOutput detachFromFigCaptureSession:]` if one of those outputs has been
+   * added to another session by then.
+   */
+  private func releaseEmptySession() {
+    let oldSession = self.session
+    if oldSession.isRunning || (shouldRun && oldSession.isInterrupted) {
+      // It's still in use - a running session detaches its outputs right away.
+      return
+    }
+    let newSession = Self.createSession(enableMultiCam: enableMultiCam)
+    if #available(iOS 18.0, *) {
+      newSession.configuresApplicationAudioSessionToMixWithOthers =
+        oldSession.configuresApplicationAudioSessionToMixWithOthers
+    }
+    // `oldSession` keeps the old session alive until we return, so it never deallocates under the lock.
+    sessionLock.lock()
+    currentSession = newSession
+    sessionLock.unlock()
+  }
+
+  /**
+   * Listens to notifications of the current [AVCaptureSession], even after it has been replaced.
+   */
+  private func addListener(
+    for name: Notification.Name, listener: @escaping (Notification) -> Void
+  ) -> ListenerSubscription {
+    let observer = NotificationCenter.default.addObserver(
+      forName: name, object: nil, queue: .main
+    ) { [weak self] notification in
+      guard let self, notification.object as? AVCaptureSession === self.session else { return }
+      listener(notification)
+    }
+    return ListenerSubscription(remove: {
+      NotificationCenter.default.removeObserver(observer)
+    })
+  }
+
   /**
    * Detach all preview layers that are not listed in the [targetConnections] array
    * from this [AVCaptureSession].
@@ -405,20 +468,20 @@ final class HybridCameraSession: HybridCameraSessionSpec {
 
   // pragma MARK: On Started/Stopped Listeners
   func addOnStartedListener(onStarted: @escaping () -> Void) throws -> ListenerSubscription {
-    return self.session.addListener(for: AVCaptureSession.didStartRunningNotification) { _ in
+    return self.addListener(for: AVCaptureSession.didStartRunningNotification) { _ in
       onStarted()
     }
   }
 
   func addOnStoppedListener(onStopped: @escaping () -> Void) throws -> ListenerSubscription {
-    return self.session.addListener(for: AVCaptureSession.didStopRunningNotification) { _ in
+    return self.addListener(for: AVCaptureSession.didStopRunningNotification) { _ in
       onStopped()
     }
   }
 
   // pragma MARK: On Error Listener
   func addOnErrorListener(onError: @escaping (any Error) -> Void) throws -> ListenerSubscription {
-    return self.session.addListener(for: AVCaptureSession.runtimeErrorNotification) {
+    return self.addListener(for: AVCaptureSession.runtimeErrorNotification) {
       notification in
       if let errorAny = notification.userInfo?[AVCaptureSessionErrorKey],
         let error = errorAny as? NSError
@@ -438,7 +501,7 @@ final class HybridCameraSession: HybridCameraSessionSpec {
   func addOnInterruptionStartedListener(
     onInterruptionStarted: @escaping (InterruptionReason) -> Void
   ) throws -> ListenerSubscription {
-    return self.session.addListener(for: AVCaptureSession.wasInterruptedNotification) {
+    return self.addListener(for: AVCaptureSession.wasInterruptedNotification) {
       notification in
       if let reasonAny = notification.userInfo?[AVCaptureSessionInterruptionReasonKey],
         let reasonRawValue = reasonAny as? NSNumber,
@@ -455,7 +518,7 @@ final class HybridCameraSession: HybridCameraSessionSpec {
   func addOnInterruptionEndedListener(onInterruptionEnded: @escaping () -> Void) throws
     -> ListenerSubscription
   {
-    return self.session.addListener(for: AVCaptureSession.interruptionEndedNotification) { _ in
+    return self.addListener(for: AVCaptureSession.interruptionEndedNotification) { _ in
       onInterruptionEnded()
     }
   }
