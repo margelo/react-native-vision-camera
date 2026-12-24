@@ -142,6 +142,58 @@ describe('VisionCamera - Multi-Output', () => {
     }
   })
 
+  it('reuses a photo output while its previous session is garbage collected', async (context) => {
+    const { gc } = globalThis as typeof globalThis & { gc?: () => void }
+    if (gc == null) {
+      return context.skip('garbage collection: gc() is not exposed')
+    }
+    const photoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+
+    // 1. Attach the output to a session, then tear it down like an inactive <Camera> that unmounts
+    const firstSession = await VisionCamera.createCameraSession(false)
+    await firstSession.configure([
+      {
+        input: backDevice,
+        outputs: [{ output: photoOutput, mirrorMode: 'auto' }],
+        constraints: [],
+      },
+    ])
+    await firstSession.start()
+    await firstSession.stop()
+    await firstSession.configure([])
+    firstSession.dispose()
+
+    const secondSession = await VisionCamera.createCameraSession(false)
+    try {
+      // 2. Move the output to a second session
+      await secondSession.configure([
+        {
+          input: backDevice,
+          outputs: [{ output: photoOutput, mirrorMode: 'auto' }],
+          constraints: [],
+        },
+      ])
+      await secondSession.start()
+
+      // 3. Free the first session. On iOS this used to abort the app.
+      gc()
+
+      const photo = await photoOutput.capturePhoto(
+        { flashMode: 'off', enableShutterSound: false },
+        {},
+      )
+      expect(photo.width).toBeGreaterThan(0)
+      photo.dispose()
+    } finally {
+      await secondSession.stop()
+    }
+  })
+
   it('streams frames, captures a photo, and records video simultaneously', async () => {
     const session = await VisionCamera.createCameraSession(false)
     const photoOutput = VisionCamera.createPhotoOutput({

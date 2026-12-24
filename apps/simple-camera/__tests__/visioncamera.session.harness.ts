@@ -163,6 +163,47 @@ describe('VisionCamera - Session', () => {
     }
   })
 
+  it('keeps firing listeners when a stopped session is emptied and configured again', async () => {
+    const device = factory.getDefaultCamera('back')
+    assert.exists(device, 'no back camera')
+
+    const session = await VisionCamera.createCameraSession(false)
+    const photoOutput = VisionCamera.createPhotoOutput({
+      targetResolution: CommonResolutions.HD_4_3,
+      containerFormat: 'jpeg',
+      quality: 0.8,
+      qualityPrioritization: 'balanced',
+    })
+    const started = deferred()
+    const stopped = deferred()
+    const startSub = session.addOnStartedListener(started.resolve)
+    const stopSub = session.addOnStoppedListener(stopped.resolve)
+    const errorSub = session.addOnErrorListener((error) => {
+      started.reject(error)
+      stopped.reject(error)
+    })
+
+    try {
+      await session.configure([])
+      await session.configure([
+        {
+          input: device,
+          outputs: [{ output: photoOutput, mirrorMode: 'auto' }],
+          constraints: [],
+        },
+      ])
+      await session.start()
+      await withTimeout(started.promise, 10_000, 'session start')
+      await session.stop()
+      await withTimeout(stopped.promise, 10_000, 'session stop')
+    } finally {
+      await session.stop()
+      startSub.remove()
+      stopSub.remove()
+      errorSub.remove()
+    }
+  })
+
   it('stops delivering events after a listener subscription is removed', async () => {
     const device = factory.getDefaultCamera('back')
     assert.exists(device, 'no back camera')
